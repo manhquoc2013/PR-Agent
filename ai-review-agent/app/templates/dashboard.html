@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_ui.html" import status_chip %}
+{% block title %}Tổng quan{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Tổng quan</h1>
+    <p class="lede">Theo dõi kết nối webhook, hồ sơ LLM và hàng đợi review.</p>
+  </div>
+  <a class="button button-primary" href="/ui/connections/new">Thêm kết nối</a>
+</div>
+<div class="kpi-grid">
+  <article class="card kpi"><a href="/ui/connections"><span class="label">Kết nối đang bật</span><span class="value">{{ enabled_count }}/{{ connection_count }}</span></a></article>
+  <article class="card kpi"><a href="/ui/jobs"><span class="label">Đang chờ / chạy</span><span class="value">{{ active_job_count }}</span></a></article>
+  <article class="card kpi"><a href="/ui/jobs"><span class="label">Công việc lỗi</span><span class="value">{{ failed_job_count }}</span></a></article>
+  <article class="card kpi"><a href="/ui/llm"><span class="label">Hồ sơ LLM</span><span class="value">{{ llm_count }}</span></a></article>
+</div>
+<section class="card">
+  <h2 class="panel-title">Công việc gần đây</h2>
+  {% if recent_jobs %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Repo</th><th>MR</th><th>SHA</th><th>Trạng thái</th></tr></thead>
+      <tbody>
+      {% for job in recent_jobs %}
+        <tr>
+          <td><a href="/ui/jobs/{{ job.id }}">{{ job.repo_key }}</a></td>
+          <td>{{ job.mr_iid }}</td>
+          <td><code>{{ job.head_sha[:12] if job.head_sha else "—" }}</code></td>
+          <td>{{ status_chip(job.status)|safe }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <strong>Chưa có công việc.</strong>
+    Tạo kết nối, dán URL webhook vào GitHub hoặc GitLab, rồi mở một merge request để hub nhận review.
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

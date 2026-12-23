@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Thiết lập{% endblock %}
+{% block auth %}
+<section class="card auth-card">
+  <p class="brand"><span class="brand-mark">AR</span> AI Review Agent</p>
+  <h1>Thiết lập tài khoản quản trị</h1>
+  <p class="lede stack-gap">Tạo người dùng đầu tiên. Sau bước này trang thiết lập sẽ khóa.</p>
+  {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+  <form class="form-grid" method="post" action="/setup">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="username">Tên đăng nhập</label>
+      <input id="username" name="username" type="text" required autocomplete="username">
+    </div>
+    <div class="field">
+      <label for="password">Mật khẩu</label>
+      <div class="password-field">
+        <input id="password" name="password" type="password" required minlength="12" autocomplete="new-password">
+        <button class="password-toggle" type="button" data-toggle-password aria-controls="password" aria-pressed="false">Hiện</button>
+      </div>
+      <p class="hint">Tối thiểu 12 ký tự.</p>
+    </div>
+    <div class="field">
+      <label for="password_confirm">Nhập lại mật khẩu</label>
+      <div class="password-field">
+        <input id="password_confirm" name="password_confirm" type="password" required minlength="12" autocomplete="new-password">
+        <button class="password-toggle" type="button" data-toggle-password aria-controls="password_confirm" aria-pressed="false">Hiện</button>
+      </div>
+    </div>
+    <button class="button-primary" type="submit">Tạo tài khoản</button>
+  </form>
+</section>
+{% endblock %}

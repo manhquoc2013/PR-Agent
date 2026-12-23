@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Cài đặt{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Cài đặt</h1>
+    <p class="lede">Giá trị lưu trong cơ sở dữ liệu sẽ ghi đè biến môi trường.</p>
+  </div>
+</div>
+<form class="settings-grid" method="post" action="/ui/settings">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <fieldset>
+    <legend>Tự động hóa review</legend>
+    <label class="check"><input type="checkbox" name="AUTO_APPROVE_CLEAN_REVIEW" value="true" {% if settings.auto_approve_clean_review %}checked{% endif %}><span>Tự approve khi review sạch</span></label>
+    <label class="check"><input type="checkbox" name="AUTO_MERGE_CLEAN_REVIEW" value="true" {% if settings.auto_merge_clean_review %}checked{% endif %}><span>Tự merge sau approve</span></label>
+    <label class="check"><input type="checkbox" name="REQUIRE_CI_FOR_AUTO_MERGE" value="true" {% if settings.require_ci_for_auto_merge %}checked{% endif %}><span>Bắt buộc CI passed trước khi merge</span></label>
+    <div class="field">
+      <label for="AUTO_MERGE_METHOD">Phương thức merge</label>
+      <select id="AUTO_MERGE_METHOD" name="AUTO_MERGE_METHOD">
+        {% for method in ["merge", "squash", "rebase"] %}
+        <option value="{{ method }}" {% if settings.auto_merge_method == method %}selected{% endif %}>{{ method }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="AUTO_MERGE_CI_WAIT_SECONDS">Chờ CI (giây)</label>
+      <input id="AUTO_MERGE_CI_WAIT_SECONDS" type="number" name="AUTO_MERGE_CI_WAIT_SECONDS" value="{{ settings.auto_merge_ci_wait_seconds }}">
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Giới hạn vận hành</legend>
+    <div class="field">
+      <label for="MAX_IMPACT_CALLERS">Số caller tối đa</label>
+      <input id="MAX_IMPACT_CALLERS" type="number" name="MAX_IMPACT_CALLERS" value="{{ settings.max_impact_callers }}">
+    </div>
+    <div class="field">
+      <label for="IMPACT_MAX_CHARS">Giới hạn ký tự impact</label>
+      <input id="IMPACT_MAX_CHARS" type="number" name="IMPACT_MAX_CHARS" value="{{ settings.impact_max_chars }}">
+    </div>
+    <div class="field">
+      <label for="JOB_RETRY_LIMIT">Số lần retry</label>
+      <input id="JOB_RETRY_LIMIT" type="number" name="JOB_RETRY_LIMIT" value="{{ settings.job_retry_limit }}">
+    </div>
+    <div class="field">
+      <label for="PR_AGENT_MODEL">Model mặc định</label>
+      <input id="PR_AGENT_MODEL" name="PR_AGENT_MODEL" type="text" value="{{ settings.pr_agent_model }}">
+    </div>
+  </fieldset>
+  <button class="button-primary" type="submit">Lưu cài đặt</button>
+</form>
+{% endblock %}

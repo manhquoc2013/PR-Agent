@@ -1,0 +1,38 @@
+services:
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  webhook-api:
+    build:
+      context: ..
+      dockerfile: ai-review-agent/Dockerfile
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8080
+    env_file: .env
+    volumes:
+      - agent_data:/data
+    ports:
+      - "8080:8080"
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  review-worker:
+    build:
+      context: ..
+      dockerfile: ai-review-agent/Dockerfile
+    command: python -m app.queue_worker
+    env_file: .env
+    volumes:
+      - agent_data:/data
+      - repo_cache:/cache/repos
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  agent_data:
+  repo_cache:

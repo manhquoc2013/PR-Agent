@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "description": "Upstream GitHub sources for the vendored reference library under knowledges/. The library is not tracked by git. scripts/fetch-knowledges.ps1 restores or updates it from these repositories and copies local design assets from scripts/knowledge-local/.",
+  "repositories": [
+    {
+      "name": "kodus-graph",
+      "path": "kodus-graph",
+      "repo": "https://github.com/kodustech/kodus-graph"
+    },
+    {
+      "name": "litellm",
+      "path": "litellm",
+      "repo": "https://github.com/BerriAI/litellm"
+    },
+    {
+      "name": "fastapi",
+      "path": "fastapi",
+      "repo": "https://github.com/fastapi/fastapi"
+    },
+    {
+      "name": "rq",
+      "path": "rq",
+      "repo": "https://github.com/rq/rq"
+    },
+    {
+      "name": "redis-py",
+      "path": "redis-py",
+      "repo": "https://github.com/redis/redis-py"
+    },
+    {
+      "name": "detect-secrets",
+      "path": "detect-secrets",
+      "repo": "https://github.com/Yelp/detect-secrets"
+    },
+    {
+      "name": "python-gitlab",
+      "path": "python-gitlab",
+      "repo": "https://github.com/python-gitlab/python-gitlab"
+    },
+    {
+      "name": "pygithub",
+      "path": "pygithub",
+      "repo": "https://github.com/PyGithub/PyGithub"
+    },
+    {
+      "name": "py-tree-sitter",
+      "path": "py-tree-sitter",
+      "repo": "https://github.com/tree-sitter/py-tree-sitter"
+    },
+    {
+      "name": "tree-sitter-language-pack",
+      "path": "tree-sitter-language-pack",
+      "repo": "https://github.com/xberg-io/tree-sitter-language-pack"
+    },
+    {
+      "name": "ollama",
+      "path": "ollama",
+      "repo": "https://github.com/ollama/ollama"
+    },
+    {
+      "name": "vllm",
+      "path": "vllm",
+      "repo": "https://github.com/vllm-project/vllm"
+    },
+    {
+      "name": "cryptography",
+      "path": "cryptography",
+      "repo": "https://github.com/pyca/cryptography"
+    }
+  ],
+  "local_assets": [
+    {
+      "name": "design",
+      "source": "knowledge-local/design",
+      "path": "design"
+    }
+  ]
+}

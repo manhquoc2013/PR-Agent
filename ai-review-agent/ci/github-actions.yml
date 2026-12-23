@@ -1,0 +1,31 @@
+name: AI Code Review with Blast Radius
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compute blast radius and run PR-Agent
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GITHUB__USER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB__DEPLOYMENT_TYPE: user
+          CONFIG__GIT_PROVIDER: github
+        run: |
+          python ai-review-agent/scripts/generate_impact.py \
+            --repo-dir "$GITHUB_WORKSPACE" \
+            --base-sha "${{ github.event.pull_request.base.sha }}" \
+            --head-sha "${{ github.event.pull_request.head.sha }}" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --out "$GITHUB_WORKSPACE/impact_context.md"
+          export ARTIFACT_PATH="$GITHUB_WORKSPACE/impact_context.md"
+          export ARTIFACTS__TARGET_COMMANDS='["pr_reviewer"]'
+          pr-agent --pr_url "${{ github.event.pull_request.html_url }}" review

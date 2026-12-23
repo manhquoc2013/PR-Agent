@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_ui.html" import status_chip %}
+{% block title %}Chi tiết công việc{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Công việc</h1>
+    <p class="lede"><code>{{ job.id }}</code></p>
+  </div>
+  <a class="button button-secondary" href="/ui/jobs">Quay lại</a>
+</div>
+<section class="card stack-gap">
+  <p>Repo <strong>{{ job.repo_key }}</strong> · MR {{ job.mr_iid }} · {{ status_chip(job.status)|safe }}</p>
+  <p>SHA <code>{{ job.head_sha or "—" }}</code></p>
+  {% if job.error_message %}<p class="error-box" role="alert">{{ job.error_message }}</p>{% endif %}
+  <div class="actions">
+    {% if job.status in ["queued", "running"] %}
+    <form method="post" action="/ui/jobs/{{ job.id }}/cancel">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="button-danger" type="submit">Hủy</button>
+    </form>
+    {% endif %}
+    {% if job.status in ["failed", "cancelled"] %}
+    <form method="post" action="/ui/jobs/{{ job.id }}/retry">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="button-secondary" type="submit">Chạy lại</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+<section class="card">
+  <h2 class="panel-title">Nhật ký</h2>
+  {% if logs %}
+  <ul class="logs">
+    {% for line in logs %}
+    <li><time>{{ line.created_at }}</time> <span>{{ line.level }}</span> <span>{{ line.message }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty"><strong>Chưa có nhật ký.</strong> Worker sẽ ghi log khi job bắt đầu chạy.</div>
+  {% endif %}
+</section>
+{% endblock %}

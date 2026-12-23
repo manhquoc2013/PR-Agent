@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}LLM{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Hồ sơ LLM</h1>
+    <p class="lede">Hồ sơ lưu API key đã mã hóa. Nếu chưa có hồ sơ, hub dùng khóa trong biến môi trường.</p>
+  </div>
+</div>
+<section class="card stack-gap">
+  {% if profiles %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tên</th><th>Model</th><th>API base</th></tr></thead>
+      <tbody>
+      {% for item in profiles %}
+        <tr><td>{{ item.name }}</td><td><code>{{ item.model }}</code></td><td>{{ item.api_base or "—" }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <strong>Chưa có hồ sơ.</strong>
+    Hub sẽ dùng khóa trong biến môi trường cho đến khi bạn lưu hồ sơ đầu tiên.
+  </div>
+  {% endif %}
+</section>
+<form class="card form-card form-grid" method="post" action="/ui/llm">
+  <h2 class="panel-title">Thêm hoặc cập nhật</h2>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="field">
+    <label for="llm-name">Tên</label>
+    <input id="llm-name" name="name" type="text" required value="default">
+  </div>
+  <div class="field">
+    <label for="llm-model">Model</label>
+    <input id="llm-model" name="model" type="text" required value="deepseek/deepseek-v4-pro">
+  </div>
+  <div class="field">
+    <label for="llm-key">API key</label>
+    <input id="llm-key" name="api_key" type="password" required autocomplete="new-password">
+  </div>
+  <div class="field">
+    <label for="llm-base">API base</label>
+    <input id="llm-base" name="api_base" type="url">
+    <p class="hint">Để trống nếu dùng endpoint mặc định của nhà cung cấp.</p>
+  </div>
+  <button class="button-primary" type="submit">Lưu hồ sơ</button>
+</form>
+{% endblock %}

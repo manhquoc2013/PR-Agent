@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}AI Review Agent{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Bỏ qua điều hướng</a>
+  {% if user %}
+  {% from "_ui.html" import icon %}
+  {% set path = current_path or "" %}
+  <div class="shell">
+    <nav class="nav" aria-label="Điều hướng chính">
+      <p class="brand"><span class="brand-mark">AR</span> AI Review Agent</p>
+      <div class="nav-links">
+        <a class="nav-link {% if path == '/ui' %}is-active{% endif %}" href="/ui" {% if path == '/ui' %}aria-current="page"{% endif %}>{{ icon("home")|safe }} Tổng quan</a>
+        <a class="nav-link {% if path.startswith('/ui/connections') %}is-active{% endif %}" href="/ui/connections" {% if path.startswith('/ui/connections') %}aria-current="page"{% endif %}>{{ icon("link")|safe }} Kết nối</a>
+        <a class="nav-link {% if path.startswith('/ui/webhooks') %}is-active{% endif %}" href="/ui/webhooks" {% if path.startswith('/ui/webhooks') %}aria-current="page"{% endif %}>{{ icon("webhook")|safe }} Webhook</a>
+        <a class="nav-link {% if path.startswith('/ui/llm') %}is-active{% endif %}" href="/ui/llm" {% if path.startswith('/ui/llm') %}aria-current="page"{% endif %}>{{ icon("cpu")|safe }} LLM</a>
+        <a class="nav-link {% if path.startswith('/ui/jobs') %}is-active{% endif %}" href="/ui/jobs" {% if path.startswith('/ui/jobs') %}aria-current="page"{% endif %}>{{ icon("jobs")|safe }} Công việc</a>
+        <a class="nav-link {% if path.startswith('/ui/settings') %}is-active{% endif %}" href="/ui/settings" {% if path.startswith('/ui/settings') %}aria-current="page"{% endif %}>{{ icon("settings")|safe }} Cài đặt</a>
+        <a class="nav-link {% if path.startswith('/ui/password') %}is-active{% endif %}" href="/ui/password" {% if path.startswith('/ui/password') %}aria-current="page"{% endif %}>{{ icon("lock")|safe }} Mật khẩu</a>
+      </div>
+      <div class="nav-spacer"></div>
+      <p class="nav-user">{{ user.username }}</p>
+      <form class="logout" method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="logout-btn" type="submit">{{ icon("logout")|safe }} Đăng xuất</button>
+      </form>
+    </nav>
+    <main class="main" id="main">
+      {% if flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {% else %}
+  <main class="auth-wrap" id="main">
+    {% if flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
+    {% block auth %}{% endblock %}
+  </main>
+  {% endif %}
+</body>
+</html>

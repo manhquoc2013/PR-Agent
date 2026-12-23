@@ -1,0 +1,40 @@
+{% from "_ui.html" import status_chip %}
+{% if jobs %}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>ID</th><th>Repo</th><th>MR</th><th>SHA</th><th>Trạng thái</th><th></th></tr></thead>
+    <tbody>
+    {% for job in jobs %}
+      <tr>
+        <td><a href="/ui/jobs/{{ job.id }}"><code>{{ job.id }}</code></a></td>
+        <td>{{ job.repo_key }}</td>
+        <td>{{ job.mr_iid }}</td>
+        <td><code>{{ job.head_sha[:12] if job.head_sha else "—" }}</code></td>
+        <td>{{ status_chip(job.status)|safe }}</td>
+        <td>
+          <div class="actions">
+            {% if job.status in ["queued", "running"] %}
+            <form method="post" action="/ui/jobs/{{ job.id }}/cancel">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="button-danger" type="submit">Hủy</button>
+            </form>
+            {% endif %}
+            {% if job.status in ["failed", "cancelled"] %}
+            <form method="post" action="/ui/jobs/{{ job.id }}/retry">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="button-secondary" type="submit">Chạy lại</button>
+            </form>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty">
+  <strong>Chưa có công việc.</strong>
+  Khi webhook hợp lệ tới, job sẽ xuất hiện tại đây.
+</div>
+{% endif %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Công việc{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Công việc</h1>
+    <p class="lede">Danh sách tự làm mới mỗi 8 giây. Có thể hủy job đang chờ hoặc chạy lại job lỗi.</p>
+  </div>
+</div>
+<section class="card">
+  <div id="job-table" hx-get="/ui/jobs/table" hx-trigger="every 8s" hx-swap="innerHTML">
+    {% include "jobs_table.html" %}
+  </div>
+</section>
+{% endblock %}

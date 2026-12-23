@@ -1,0 +1,23 @@
+stages:
+  - review
+
+ai_code_review:
+  stage: review
+  image: registry.internal/ai-review-agent:latest
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - python /src/ai-review-agent/scripts/generate_impact.py
+        --repo-dir "$CI_PROJECT_DIR"
+        --base-sha "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+        --head-sha "$CI_COMMIT_SHA"
+        --pr "$CI_MERGE_REQUEST_IID"
+        --out "$CI_PROJECT_DIR/impact_context.md"
+    - python -m app.sanitizer --diff-from-git "$CI_MERGE_REQUEST_DIFF_BASE_SHA" "$CI_COMMIT_SHA"
+        --repo-dir "$CI_PROJECT_DIR" --out "$CI_PROJECT_DIR/safe.patch"
+    - export ARTIFACT_PATH="$CI_PROJECT_DIR/impact_context.md"
+    - export ARTIFACTS__TARGET_COMMANDS='["pr_reviewer"]'
+    - pr-agent --pr_url "$CI_MERGE_REQUEST_PROJECT_URL/-/merge_requests/$CI_MERGE_REQUEST_IID" review
+  allow_failure: true

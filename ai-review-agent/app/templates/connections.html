@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_ui.html" import enabled_chip %}
+{% block title %}Kết nối{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Kết nối</h1>
+    <p class="lede">Mỗi kết nối gắn một repo GitHub hoặc GitLab. Tắt kết nối sẽ ngừng nhận webhook.</p>
+  </div>
+  <a class="button button-primary" href="/ui/connections/new">Thêm kết nối</a>
+</div>
+<section class="card">
+  {% if connections %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Repo</th><th>Nhà cung cấp</th><th>Hồ sơ LLM</th><th>Trạng thái</th><th></th></tr></thead>
+      <tbody>
+      {% for item in connections %}
+        <tr>
+          <td><strong>{{ item.repo_key }}</strong><div class="meta">{{ item.base_url }}</div></td>
+          <td>{{ item.provider }}</td>
+          <td>{{ item.llm_profile }}</td>
+          <td>{{ enabled_chip(item.enabled)|safe }}</td>
+          <td>
+            <div class="actions">
+              <a class="button button-secondary" href="/ui/connections/{{ item.id }}">Sửa</a>
+              <form method="post" action="/ui/connections/{{ item.id }}/toggle">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="button-secondary" type="submit">{{ "Tắt" if item.enabled else "Bật" }}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <strong>Chưa có kết nối.</strong>
+    Thêm repo đầu tiên để lấy URL webhook.
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

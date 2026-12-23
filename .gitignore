@@ -21,3 +21,13 @@ docs/site/
 .qodo
 poetry.lock
 .log
+
+# Reference library — vendored, read-only, never committed.
+# Restore/update from upstream: scripts/fetch-knowledges.ps1 (sources in scripts/knowledges-sources.json)
+/knowledges/
+
+# Review hub local state
+ai-review-agent/.env
+ai-review-agent/.venv/
+ai-review-agent/data/
+ai-review-agent/config/secrets.toml
