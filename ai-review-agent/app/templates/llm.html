@@ -4,17 +4,23 @@
 <div class="page-head">
   <div>
     <h1>Hồ sơ LLM</h1>
-    <p class="lede">Hồ sơ lưu API key đã mã hóa. Nếu chưa có hồ sơ, hub dùng khóa trong biến môi trường.</p>
+    <p class="lede">Chọn nhà cung cấp, tải danh sách model, rồi lưu. Hồ sơ trên UI được dùng trước biến môi trường.</p>
   </div>
 </div>
+{% if error %}<p class="flash" role="alert">{{ error }}</p>{% endif %}
 <section class="card stack-gap">
   {% if profiles %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Tên</th><th>Model</th><th>API base</th></tr></thead>
+      <thead><tr><th>Tên</th><th>Nhà cung cấp</th><th>Model</th><th>API base</th></tr></thead>
       <tbody>
       {% for item in profiles %}
-        <tr><td>{{ item.name }}</td><td><code>{{ item.model }}</code></td><td>{{ item.api_base or "—" }}</td></tr>
+        <tr>
+          <td>{{ item.name }}</td>
+          <td>{{ item.provider or "—" }}</td>
+          <td><code>{{ item.model }}</code></td>
+          <td>{{ item.api_base or "—" }}</td>
+        </tr>
       {% endfor %}
       </tbody>
     </table>
@@ -31,21 +37,42 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="field">
     <label for="llm-name">Tên</label>
-    <input id="llm-name" name="name" type="text" required value="default">
+    <input id="llm-name" name="name" type="text" required value="{{ selected_name or 'default' }}">
   </div>
   <div class="field">
-    <label for="llm-model">Model</label>
-    <input id="llm-model" name="model" type="text" required value="deepseek/deepseek-v4-pro">
+    <label for="llm-provider">Nhà cung cấp</label>
+    <select id="llm-provider" name="provider" required>
+      {% for item in providers %}
+      <option value="{{ item }}" {% if item == (selected_provider or "deepseek") %}selected{% endif %}>{{ item }}</option>
+      {% endfor %}
+    </select>
   </div>
   <div class="field">
     <label for="llm-key">API key</label>
-    <input id="llm-key" name="api_key" type="password" required autocomplete="new-password">
+    <input id="llm-key" name="api_key" type="password" autocomplete="new-password">
+    <p class="hint">Để trống khi sửa nếu giữ key đã lưu. Ollama có thể bỏ trống.</p>
   </div>
   <div class="field">
     <label for="llm-base">API base</label>
-    <input id="llm-base" name="api_base" type="url">
-    <p class="hint">Để trống nếu dùng endpoint mặc định của nhà cung cấp.</p>
+    <input id="llm-base" name="api_base" type="url" value="{{ selected_base or '' }}">
+    <p class="hint">Để trống để dùng endpoint mặc định. OpenAI-compatible bắt buộc nhập base.</p>
   </div>
-  <button class="button-primary" type="submit">Lưu hồ sơ</button>
+  <div class="field">
+    <label for="llm-model">Model</label>
+    {% if models %}
+    <select id="llm-model" name="model" required>
+      {% for item in models %}
+      <option value="{{ item }}">{{ item }}</option>
+      {% endfor %}
+    </select>
+    {% else %}
+    <input id="llm-model" name="model" type="text">
+    <p class="hint">Bấm Tải model trước khi lưu. Hub sẽ gọi lại nhà cung cấp lúc lưu.</p>
+    {% endif %}
+  </div>
+  <div class="actions">
+    <button class="button-secondary" type="submit" formaction="/ui/llm/models" formnovalidate>Tải model</button>
+    <button class="button-primary" type="submit">Lưu hồ sơ</button>
+  </div>
 </form>
 {% endblock %}

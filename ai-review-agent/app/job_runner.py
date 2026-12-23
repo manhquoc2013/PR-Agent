@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.db import Database
 from app.git_sync import cleanup_path, clone_for_job, write_sanitized_diff
+from app.guards import contained_path, require_git_sha, require_job_id, require_url_for_connection
 from app.idempotency import IdempotencyStore, idempotency_key
 from app.impact_graph import assemble_impact
 from app.pr_agent_runner import run_review_sync
@@ -21,8 +22,12 @@ LOGGER = logging.getLogger("ai_review_agent")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+def contained_job_dir(settings: HubSettings, job_id: str) -> Path:
+    return contained_path(settings.data_dir / "jobs", require_job_id(job_id))
+
+
 def _job_dir(settings: HubSettings, job_id: str) -> Path:
-    path = settings.data_dir / "jobs" / job_id
+    path = contained_job_dir(settings, job_id)
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -52,10 +57,11 @@ def process_review_job(payload: dict) -> None:
     db = Database(boot)
     settings = effective_settings(db)
     store = IdempotencyStore(redis_client(settings))
-    job_id = payload["job_id"]
+    job_id = require_job_id(payload["job_id"])
     key = idempotency_key(payload["provider"], payload["repo_key"], int(payload["mr_iid"]), payload["head_sha"])
     job_dir = _job_dir(settings, job_id)
     clone_dir = job_dir / "repo"
+    jobs_root = settings.data_dir / "jobs"
     try:
         job = db.get_job(job_id)
         if job and job["status"] == "cancelled":
@@ -67,6 +73,11 @@ def process_review_job(payload: dict) -> None:
         connection = db.get_connection(payload["connection_id"])
         if connection is None or not connection.enabled:
             raise RuntimeError("Connection missing or disabled")
+        require_url_for_connection(payload["pr_url"], connection.base_url)
+        if payload.get("head_sha"):
+            payload["head_sha"] = require_git_sha(payload["head_sha"])
+        if payload.get("base_sha"):
+            payload["base_sha"] = require_git_sha(payload["base_sha"])
         box = SecretBox(settings.token_enc_key)
         git_token = box.decrypt(connection.git_token_enc)
         if not payload.get("head_sha"):
@@ -205,13 +216,14 @@ def process_review_job(payload: dict) -> None:
                 db.bump_metric(connection.llm_profile, False)
         raise
     finally:
-        cleanup_path(clone_dir)
+        cleanup_path(clone_dir, jobs_root)
         for name in ("impact_context.md", "safe.patch", "pr.diff", "review.json", "graph.json", "analysis.json"):
             path = job_dir / name
             if path.exists():
                 path.unlink()
         tree = job_dir / "tree-sitter"
-        cleanup_path(tree)
-        cleanup_path(job_dir)
+        cleanup_path(tree, jobs_root)
+        cleanup_path(job_dir, jobs_root)
         git_token = None  # drop decrypted token from locals
         del git_token
+        db.prune_job_logs(settings.job_log_retention_days)

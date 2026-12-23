@@ -29,6 +29,23 @@ class FakeRedis:
     def ping(self):
         return True
 
+    def incr(self, key: str):
+        current = int(self.store.get(key, "0"))
+        current += 1
+        self.store[key] = str(current)
+        return current
+
+    def expire(self, key: str, seconds: int):
+        return True
+
+    def delete(self, *keys: str):
+        removed = 0
+        for key in keys:
+            if key in self.store:
+                del self.store[key]
+                removed += 1
+        return removed
+
 
 @pytest.fixture
 def hub_env(tmp_path, monkeypatch):

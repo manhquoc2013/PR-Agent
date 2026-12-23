@@ -1,26 +1,23 @@
-# Spec: AI Review Agent hub completion
+# Spec: bundled PR-Agent hub and LLM model catalog
 
 ## Objective
 
-Complete the sidecar hub so an operator can configure and run GitHub/GitLab review from a Vietnamese admin UI, and so webhook review, inline comments, and auto-approve work on real providers.
+Ship one hub application that already contains PR-Agent, so operators do not deploy the reviewer separately. Configure the AI model from the admin UI: pick a provider, supply credentials, fetch the live model list, then save. Success: `docker compose up --build` starts Redis plus one hub container; `ai-review-agent` starts API and worker together; saving an LLM profile fails unless the provider model list can be fetched and contains the chosen model.
 
-Users: a single team operator (self-hosted). REST clients keep `Authorization: Bearer $ADMIN_TOKEN`.
+## Decisions (interrogation)
 
-Success: Docker API and worker share one SQLite file; clean reviews can approve; GitHub/GitLab findings post on the diff; first visit creates one user then `/setup` locks; operator manages connections, webhooks, LLM profiles, jobs, and settings from the UI.
-
-## Assumptions
-
-1. One admin user is enough; no roles.
-2. No new Python packages: password hash uses stdlib `hashlib.scrypt`; HTML forms parse `application/x-www-form-urlencoded`; sessions are HMAC-signed cookies using `SESSION_SECRET` or `TOKEN_ENC_KEY`.
-3. `jinja2` stays a transitive dependency already present in the hub venv.
-4. HTMX is vendored as a static file (not a Python dependency).
-5. Settings overlay covers review/runtime keys; `TOKEN_ENC_KEY`, `ADMIN_TOKEN`, and encryption keys stay host env.
-6. Connections can be disabled; they are not deleted.
-7. Git commits stay with the operator.
+1. One Compose hub container runs uvicorn and the RQ worker as two processes. Redis stays a separate service.
+2. Local default is one command, `ai-review-agent`, which starts API and worker. `ai-review-worker` remains available for a split worker.
+3. LLM UI: choose provider, enter key/base, fetch models, then select a model.
+4. Providers: DeepSeek, OpenAI, OpenAI-compatible, Ollama, OpenRouter, Anthropic.
+5. UI profile wins when present; environment keys are fallback only when no profile exists.
+6. Blank API key on edit keeps the stored key. Ollama may omit the key.
+7. Save re-fetches the provider model list and accepts only a model id from that list. Fetch failure blocks save.
+8. No new Python packages. No git commit. Do not edit `pr_agent/`.
 
 ## Tech Stack
 
-- Python ≥ 3.12, FastAPI, SQLite, Redis/RQ, Jinja2, HTMX, existing PR-Agent embed.
+Python ≥ 3.12, FastAPI, SQLite, Redis/RQ, Jinja2, HTMX, httpx, embedded PR-Agent.
 
 ## Commands
 
@@ -34,86 +31,53 @@ cd ai-review-agent
 ## Project Structure
 
 ```
-ai-review-agent/app/           → hub, auth, UI routes
-ai-review-agent/app/templates/ → Jinja screens
-ai-review-agent/app/static/    → CSS, HTMX
-ai-review-agent/tests/         → pytest
-ai-review-agent/SPEC.md
-ai-review-agent/tasks/
-docs/docs/installation/review_hub.md
+ai-review-agent/app/llm_catalog.py   → provider defaults, list models, prefixed model ids
+ai-review-agent/app/supervisor.py    → start worker beside the API
+ai-review-agent/app/templates/llm.html
+ai-review-agent/docker-compose.yml
 ```
 
 ## Code Style
 
-Match existing hub modules: 120-character lines, double quotes, frozen settings, parameterized SQL.
-
-```python
-def review_is_clean(outcome: ReviewOutcome, impact_risk: str) -> bool:
-    if not outcome.ok or outcome.degraded or outcome.incremental:
-        return False
-    if outcome.findings or outcome.unreviewed_files or outcome.failed_chunks:
-        return False
-    if impact_risk == "HIGH":
-        return False
-    risk = (outcome.model_risk_level or "").strip().lower()
-    return risk not in {"high", "critical"}
-```
-
-## Design Tokens
-
-Dark ops dashboard. Tokens: primary `#1E293B`, accent `#22C55E`, background `#0F172A`, foreground `#F8FAFC`, card `#1B2336`, muted text `#94A3B8`, border `#475569`, destructive `#EF4444`. Typography: Fira Sans / Fira Code with Segoe UI fallback. Visible focus, 44px targets, contrast ≥ 4.5:1, no emoji icons. Binding source: `.agents/design-system/ai-review-agent/MASTER.md`.
+Match existing hub modules: 120-character lines, double quotes, parameterized SQL.
 
 ## Testing Strategy
 
-Pytest in `ai-review-agent/tests`. Unit tests for path resolution, WAL, clean-review gate, risk, inline adapters, GitLab approve prep, base URL mapping, job id, SET NX, body cap, retry id, auth/setup lock, settings overlay, UI routes. Existing 15 tests must keep passing. Browser-check setup → login → each admin screen.
+Pytest under `ai-review-agent/tests`. Mock httpx for model listing. Cover save rejection when fetch fails or the model is absent, blank-key edit, Ollama without a key, credential mapping for Anthropic/OpenRouter, and supervisor starting the worker process.
 
 ## Boundaries
 
-- Always: tests before claiming done; ruff on touched files; parameterized SQL; CSRF on UI POST; secrets never rendered after save.
-- Ask first: new packages, deleting connections, workflow changes.
-- Never: commit secrets; edit `pr_agent/` core; auto-commit.
+- Always: SSRF checks on custom `api_base`; CSRF on UI POST; secrets never rendered after save.
+- Ask first: new packages, editing `pr_agent/`, embedding Redis in the hub image.
+- Never: put API keys in model-list URLs; commit secrets.
 
 ## Functional Requirements
 
-### hub-runtime
+### llm-catalog
 
-1. Relative `sqlite:///data/agent.db` resolves under `DATA_DIR`. Absolute `sqlite:////data/agent.db` stays absolute. API and worker share the file.
-2. Clean review ignores PR-Agent computed CI/100-line `merge_recommendation`. Gate on ok, coverage, findings, impact HIGH, and model risk high/critical when present. Enable `PR_REVIEWER.REQUIRE_RISK_ASSESSMENT`.
-3. HIGH impact only when callers exceed threshold or kodus HIGH. Public API plus callers is MEDIUM unless the threshold is exceeded.
-4. GitHub inline uses `create_inline_comment` payloads (`path`/`line` or `position`).
-5. GitLab inline uses `send_inline_comment` after `get_diff_files()`.
-6. GitLab approve calls `get_diff_files()` so `_diff_head_sha` is set.
-7. `apply_app_credentials` maps connection `base_url` to `GITLAB.URL` / `GITHUB.BASE_URL`.
-8. Job id includes `connection_id`.
-9. Idempotency claim is `SET NX`.
-10. Comment webhooks enqueue without blocking on provider SHA; worker fills SHA.
-11. Clone uses blobless/shallow fetch of needed SHAs, with a repo cache under `REPO_CACHE_DIR`.
-12. Webhook body capped at 2 MiB.
-13. Docker pins Bun; `uv sync --frozen` must succeed.
-14. SQLite `timeout=30` and WAL.
-15. Retry enqueues a new RQ job id per attempt.
-16. `/health` checks SQLite and Redis.
+1. `llm_profiles` stores `provider` in `{deepseek, openai, openai_compat, ollama, openrouter, anthropic}`. Existing rows infer provider from the model prefix, else `deepseek`.
+2. Default API bases: DeepSeek `https://api.deepseek.com`, OpenAI `https://api.openai.com/v1`, OpenRouter `https://openrouter.ai/api/v1`, Anthropic `https://api.anthropic.com`, Ollama `http://127.0.0.1:11434`. `openai_compat` requires a custom base.
+3. Custom `api_base` must pass the existing http(s) URL guard.
+4. Model listing:
+   - OpenAI, DeepSeek, OpenAI-compatible, OpenRouter: `GET {base}/models` with `Authorization: Bearer`.
+   - Anthropic: `GET {base}/v1/models` with `x-api-key` and `anthropic-version`.
+   - Ollama: `GET {base}/api/tags`; key optional.
+5. UI `POST /ui/llm/models` returns the fetched ids. Save calls the same fetch and rejects unknown models or fetch errors with 400.
+6. Stored PR-Agent model ids are provider-prefixed (`deepseek/…`, `openai/…`, `ollama/…`, `openrouter/…`, `anthropic/…`). OpenAI-compatible uses `openai/{id}` plus `OPENAI.API_BASE`.
+7. `apply_app_credentials` maps profile provider to `DEEPSEEK.KEY`, `OPENAI.KEY`, `OLLAMA.*`, `OPENROUTER.KEY`, or `ANTHROPIC.KEY`.
 
-### identity
+### bundle-runtime
 
-- `/setup` only when no users exist; then locked.
-- Login/logout, httpOnly SameSite=Lax cookie, CSRF, scrypt hashes, password change.
-- Unauthenticated UI redirects to login (or setup).
-
-### admin-ui
-
-Vietnamese screens: dashboard, connections (create/edit/disable), webhook URL + rotate secret, LLM profiles, jobs (list, detail, logs, cancel, retry), settings overlay, password. REST Bearer remains.
+8. `app.main:run` starts `python -m app.queue_worker` then uvicorn; stopping the API terminates the worker.
+9. Compose replaces `webhook-api` and `review-worker` with one `hub` service using the same image and shared `/data` volume.
+10. README and `review_hub.md` describe the single command, Compose services, UI model fetch, and env fallback.
 
 ## Success Criteria
 
-- Pytest suite green, ruff clean on hub app/tests.
-- `sqlite_path` with `DATA_DIR=/data` and `DATABASE_URL=sqlite:///data/agent.db` is `/data/agent.db`.
-- `review_is_clean` true when findings empty even if computed recommendation is `needs_review`.
-- Public API + 1 caller is not HIGH.
-- GitHub inline dict contains `path`.
-- Setup creates a user; second `/setup` redirects to login.
-- UI pages return Vietnamese HTML after login.
-- Docs describe UI and REST.
+- Hub pytest and ruff clean.
+- LLM save without a successful model list returns 400.
+- Compose file has services `redis` and `hub` only.
+- `apply_app_credentials` sets `ANTHROPIC.KEY` for an Anthropic profile.
 
 ## Open Questions
 

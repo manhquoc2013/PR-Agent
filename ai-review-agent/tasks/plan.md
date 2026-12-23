@@ -1,27 +1,26 @@
-# Implementation Plan: AI Review Agent hub completion
+# Implementation Plan: bundled hub and LLM catalog
 
 ## Overview
 
-Finish hub runtime defects, add identity, then Vietnamese HTMX admin while keeping Bearer REST.
+Add provider-aware model listing and credential mapping first, then collapse local/Docker startup to one hub application. Redis stays external.
 
 ## Architecture Decisions
 
-- Resolve relative SQLite paths against `DATA_DIR`.
-- No new Python packages: scrypt, urlencoded forms, HMAC sessions.
-- Settings overlay in SQLite; secrets stay in env.
-- UI is server-rendered Jinja + HTMX.
+- Keep RQ and Redis. Bundle process supervision in `app.supervisor`.
+- Fetch models with existing httpx. Reuse `require_http_url` for custom bases.
+- Persist provider on `llm_profiles` and prefix model ids for PR-Agent.
 
 ## Task List
 
-See `tasks/todo.md`. Waves: runtime → identity/API → UI → docs/verify.
+See `tasks/todo.md`.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| GitLab inline API shape | High | Adapter + tests with fakes matching provider methods |
-| Relative SQLite on Windows tests | High | Keep absolute test URLs; only remap relative `data/` paths |
-| Existing tests assume old job ids / inline dicts | Med | Update tests with the new contract |
+| OpenAI-compatible hosts omit `/models` | High | Save stays blocked; operator must use a host that lists models |
+| Docker Ollama on localhost | Med | Document `host.docker.internal` as the Ollama base |
+| Worker dies while API stays up | Med | Supervisor watches the worker and exits non-zero |
 
 ## Open Questions
 

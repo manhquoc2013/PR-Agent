@@ -23,6 +23,13 @@ def _github_repo_key(payload: dict[str, Any]) -> str:
     return str(repo.get("full_name") or "")
 
 
+def _as_mr_iid(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Invalid merge request identity") from exc
+
+
 def parse_github_event(payload: dict[str, Any], event_name: str) -> ReviewEvent | None:
     if event_name == "pull_request":
         action = str(payload.get("action") or "")
@@ -33,7 +40,7 @@ def parse_github_event(payload: dict[str, Any], event_name: str) -> ReviewEvent 
         return ReviewEvent(
             provider="github",
             repo_key=_github_repo_key(payload),
-            mr_iid=int(pr.get("number") or 0),
+            mr_iid=_as_mr_iid(pr.get("number")),
             head_sha=str((pr.get("head") or {}).get("sha") or ""),
             base_sha=str((pr.get("base") or {}).get("sha") or ""),
             pr_url=str(pr.get("html_url") or ""),
@@ -48,7 +55,7 @@ def parse_github_event(payload: dict[str, Any], event_name: str) -> ReviewEvent 
         if "pull_request" not in issue:
             return None
         repo = payload.get("repository") or {}
-        number = int(issue.get("number") or 0)
+        number = _as_mr_iid(issue.get("number"))
         html = str(repo.get("html_url") or "").rstrip("/")
         return ReviewEvent(
             provider="github",
@@ -81,7 +88,7 @@ def parse_gitlab_event(payload: dict[str, Any], event_name: str) -> ReviewEvent 
         return ReviewEvent(
             provider="gitlab",
             repo_key=repo_key,
-            mr_iid=int(attrs.get("iid") or 0),
+            mr_iid=_as_mr_iid(attrs.get("iid")),
             head_sha=str(last_commit.get("id") or attrs.get("last_commit_id") or ""),
             base_sha=str((attrs.get("diff_refs") or {}).get("base_sha") or ""),
             pr_url=str(attrs.get("url") or ""),
@@ -98,7 +105,7 @@ def parse_gitlab_event(payload: dict[str, Any], event_name: str) -> ReviewEvent 
         return ReviewEvent(
             provider="gitlab",
             repo_key=repo_key,
-            mr_iid=int(mr.get("iid") or 0),
+            mr_iid=_as_mr_iid(mr.get("iid")),
             head_sha=str(last_commit.get("id") or ""),
             base_sha="",
             pr_url=str(mr.get("url") or ""),

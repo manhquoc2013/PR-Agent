@@ -91,10 +91,12 @@ def _run(cmd: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProcess
 
 
 def _cache_path(settings: HubSettings, repo_key: str, head_sha: str) -> Path:
-    safe_repo = repo_key.replace("/", "__")
+    from app.guards import require_git_sha, require_repo_key
+
+    safe_repo = require_repo_key(repo_key).replace("/", "__")
     folder = settings.cache_dir / "graphs" / safe_repo
     folder.mkdir(parents=True, exist_ok=True)
-    return folder / f"{head_sha}.graph.json"
+    return folder / f"{require_git_sha(head_sha)}.graph.json"
 
 
 def _cache_fresh(path: Path, ttl_seconds: int) -> bool:

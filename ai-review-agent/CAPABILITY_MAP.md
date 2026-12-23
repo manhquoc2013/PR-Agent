@@ -1,11 +1,8 @@
-# Capability Map: AI Review Agent hub
+# Capability Map: bundled hub runtime and LLM catalog
 
 | Module id | Responsibility | Depends on |
 |---|---|---|
-| hub-runtime | SQLite path/WAL, webhook ingest, queue, clone, impact, publish, approve/merge, Must-fix 1–7 and Should-fix 8–16 | — |
-| identity | Setup wizard, user/password login, sessions, CSRF, password change | hub-runtime |
-| admin-api | Bearer REST plus session-auth JSON/HTML helpers for connections, LLM, jobs, settings | hub-runtime, identity |
-| admin-ui | Vietnamese HTMX admin: connections, webhooks, LLM, jobs, settings | identity, admin-api |
-| docs | README and review_hub.md for UI + REST | admin-ui |
+| llm-catalog | Provider allowlist, fetch model ids, save-time revalidation, credential mapping into PR-Agent | — |
+| bundle-runtime | One local command and one Compose hub container running API + worker; Redis stays separate | llm-catalog |
 
-Build order: hub-runtime → identity → admin-api → admin-ui → docs
+Build order: llm-catalog → bundle-runtime

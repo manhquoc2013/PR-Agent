@@ -24,8 +24,9 @@ def _sign(secret: str, body: bytes) -> str:
 
 
 def _client(hub_env, fake_redis, monkeypatch):
-    from app import main
+    from app import main, queue
 
+    monkeypatch.setattr(queue, "redis_client", lambda settings=None: fake_redis)
     monkeypatch.setattr(main, "redis_client", lambda settings=None: fake_redis)
     monkeypatch.setattr(main, "enqueue_job", lambda payload, settings=None: payload["job_id"])
     monkeypatch.setattr(main, "cancel_rq_job", lambda job_id, settings=None: None)
@@ -82,8 +83,8 @@ def test_github_hmac_and_verify_before_parse(hub_env, fake_redis, monkeypatch):
         "pull_request": {
             "number": 7,
             "html_url": "https://github.com/acme/app/pull/7",
-            "head": {"sha": "abc123"},
-            "base": {"sha": "def456"},
+            "head": {"sha": "abc1234def5678"},
+            "base": {"sha": "def4567abc1234"},
         },
     }
     body = json.dumps(payload).encode("utf-8")
@@ -149,8 +150,8 @@ def test_repo_key_mismatch_is_forbidden(hub_env, fake_redis, monkeypatch):
         "pull_request": {
             "number": 1,
             "html_url": "https://github.com/other/repo/pull/1",
-            "head": {"sha": "aaa"},
-            "base": {"sha": "bbb"},
+            "head": {"sha": "abc1234def5678"},
+            "base": {"sha": "def4567abc1234"},
         },
     }
     body = json.dumps(payload).encode("utf-8")
@@ -202,8 +203,8 @@ def test_assembler_prefers_kodus_then_fills_gaps(hub_env, tmp_path, monkeypatch)
         job_dir=job,
         repo_root=tmp_path,
         repo_key="acme/app",
-        base_sha="base",
-        head_sha="head",
+        base_sha="def4567abc1234",
+        head_sha="abc1234def5678",
         pr_number=1,
     )
     assert report.kodus_used is True
@@ -503,7 +504,7 @@ def test_cleanup_finally_removes_job_dir(hub_env, tmp_path):
     job_dir = tmp_path / "jobs" / "one"
     job_dir.mkdir(parents=True)
     (job_dir / "impact_context.md").write_text("secret", encoding="utf-8")
-    cleanup_path(job_dir)
+    cleanup_path(job_dir, tmp_path / "jobs")
     assert not job_dir.exists()
     settings = load_settings()
     db = Database(settings)

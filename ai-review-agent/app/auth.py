@@ -22,13 +22,14 @@ from app.settings import (
     load_settings,
 )
 
-SCRYPT_N = 2**14
+SCRYPT_N = 2**15
 SCRYPT_R = 8
 SCRYPT_P = 1
 SCRYPT_DKLEN = 32
+SCRYPT_MAXMEM = 64 * 1024 * 1024
 LOGIN_WINDOW_SECONDS = 15 * 60
 LOGIN_MAX_FAILURES = 5
-_LOGIN_FAILURES: dict[str, list[float]] = {}
+LOGIN_REDIS_PREFIX = "ai-review-agent:login:"
 
 
 def hash_password(password: str) -> str:
@@ -40,6 +41,7 @@ def hash_password(password: str) -> str:
         r=SCRYPT_R,
         p=SCRYPT_P,
         dklen=SCRYPT_DKLEN,
+        maxmem=SCRYPT_MAXMEM,
     )
     return "scrypt${}${}${}${}${}".format(
         SCRYPT_N,
@@ -66,6 +68,7 @@ def verify_password(password: str, stored: str) -> bool:
         r=int(r_raw),
         p=int(p_raw),
         dklen=len(expected),
+        maxmem=SCRYPT_MAXMEM,
     )
     return hmac.compare_digest(actual, expected)
 
@@ -99,25 +102,34 @@ def new_csrf_token() -> str:
     return secrets.token_urlsafe(24)
 
 
-def set_csrf_cookie(response: Response, token: str) -> None:
+def request_is_https(request: Request) -> bool:
+    if request.url.scheme == "https":
+        return True
+    forwarded = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return forwarded == "https"
+
+
+def set_csrf_cookie(response: Response, token: str, request: Request) -> None:
     response.set_cookie(
         CSRF_COOKIE_NAME,
         token,
         httponly=True,
         samesite="lax",
-        secure=False,
+        secure=request_is_https(request),
         max_age=SESSION_TTL_SECONDS,
         path="/",
     )
 
 
-def set_session_cookie(response: Response, session_id: str, settings: HubSettings | None = None) -> None:
+def set_session_cookie(
+    response: Response, session_id: str, request: Request, settings: HubSettings | None = None
+) -> None:
     response.set_cookie(
         SESSION_COOKIE_NAME,
         sign_session_id(session_id, settings),
         httponly=True,
         samesite="lax",
-        secure=False,
+        secure=request_is_https(request),
         max_age=SESSION_TTL_SECONDS,
         path="/",
     )
@@ -128,19 +140,38 @@ def clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(CSRF_COOKIE_NAME, path="/")
 
 
+def _login_redis():
+    from app.queue import redis_client
+
+    return redis_client()
+
+
+def _login_key(client_key: str) -> str:
+    return f"{LOGIN_REDIS_PREFIX}{client_key}"
+
+
 def login_allowed(client_key: str) -> bool:
-    now = time.time()
-    stamps = [item for item in _LOGIN_FAILURES.get(client_key, []) if now - item < LOGIN_WINDOW_SECONDS]
-    _LOGIN_FAILURES[client_key] = stamps
-    return len(stamps) < LOGIN_MAX_FAILURES
+    raw = _login_redis().get(_login_key(client_key))
+    if raw is None:
+        return True
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8")
+    try:
+        return int(raw) < LOGIN_MAX_FAILURES
+    except ValueError:
+        return True
 
 
 def record_login_failure(client_key: str) -> None:
-    _LOGIN_FAILURES.setdefault(client_key, []).append(time.time())
+    redis = _login_redis()
+    key = _login_key(client_key)
+    count = redis.incr(key)
+    if int(count) == 1:
+        redis.expire(key, LOGIN_WINDOW_SECONDS)
 
 
 def clear_login_failures(client_key: str) -> None:
-    _LOGIN_FAILURES.pop(client_key, None)
+    _login_redis().delete(_login_key(client_key))
 
 
 def create_login_session(db: Database, user_id: str) -> tuple[str, str]:

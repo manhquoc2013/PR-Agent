@@ -28,6 +28,10 @@ def sanitize_file(path: Path) -> None:
 
 
 def git_diff(repo_dir: Path, base_sha: str, head_sha: str) -> str:
+    from app.guards import require_git_sha
+
+    base_sha = require_git_sha(base_sha)
+    head_sha = require_git_sha(head_sha)
     result = subprocess.run(
         ["git", "-C", str(repo_dir), "diff", "--unified=3", f"{base_sha}...{head_sha}"],
         check=False,

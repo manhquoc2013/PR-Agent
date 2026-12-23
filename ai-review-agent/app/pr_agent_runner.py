@@ -65,16 +65,24 @@ def apply_app_credentials(
     box = SecretBox(settings.token_enc_key)
     model = settings.pr_agent_model
     if profile:
-        model = profile.get("model") or model
+        from app.llm_catalog import infer_provider, prefixed_model_id, resolve_api_base
+
+        provider_name = infer_provider(profile.get("model") or "", profile.get("provider"))
+        model = prefixed_model_id(provider_name, profile.get("model") or model)
         api_key = box.decrypt(profile["api_key_enc"])
         api_base = profile.get("api_base") or ""
-        if model.startswith("ollama/"):
-            dyn.set("OLLAMA.API_BASE", api_base or settings.ollama_api_base)
+        if provider_name == "ollama":
+            dyn.set("OLLAMA.API_BASE", api_base or settings.ollama_api_base or resolve_api_base("ollama", ""))
             dyn.set("OLLAMA.API_KEY", api_key)
-        elif model.startswith("openai/") or api_base:
+        elif provider_name in {"openai", "openai_compat"}:
             dyn.set("OPENAI.KEY", api_key)
+            dyn.set("OPENAI.API_BASE", api_base or resolve_api_base("openai", ""))
+        elif provider_name == "openrouter":
+            dyn.set("OPENROUTER.KEY", api_key)
             if api_base:
-                dyn.set("OPENAI.API_BASE", api_base)
+                dyn.set("OPENROUTER.API_BASE", api_base)
+        elif provider_name == "anthropic":
+            dyn.set("ANTHROPIC.KEY", api_key)
         else:
             dyn.set("DEEPSEEK.KEY", api_key)
     else:
@@ -88,6 +96,10 @@ def apply_app_credentials(
             dyn.set("OLLAMA.API_BASE", settings.ollama_api_base)
         if settings.ollama_api_key:
             dyn.set("OLLAMA.API_KEY", settings.ollama_api_key)
+        if settings.anthropic_api_key:
+            dyn.set("ANTHROPIC.KEY", settings.anthropic_api_key)
+        if settings.openrouter_api_key:
+            dyn.set("OPENROUTER.KEY", settings.openrouter_api_key)
     dyn.set("CONFIG.MODEL", model)
     dyn.set("CONFIG.FALLBACK_MODELS", [model])
     if provider == "gitlab":
@@ -107,6 +119,8 @@ def apply_app_credentials(
         settings.deepseek_api_key
         or settings.openai_api_key
         or settings.ollama_api_base
+        or settings.anthropic_api_key
+        or settings.openrouter_api_key
         or profile
     )
     if missing_llm:

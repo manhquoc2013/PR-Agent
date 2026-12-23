@@ -155,8 +155,8 @@ def test_job_id_includes_connection(hub_env, fake_redis, monkeypatch):
         "pull_request": {
             "number": 7,
             "html_url": "https://github.com/acme/app/pull/7",
-            "head": {"sha": "abc123def456"},
-            "base": {"sha": "def456"},
+            "head": {"sha": "abc1234def5678"},
+            "base": {"sha": "def4567abc1234"},
         },
     }
     body = json.dumps(payload).encode("utf-8")
@@ -245,7 +245,7 @@ def test_clone_fetches_needed_shas_without_full_history(tmp_path, monkeypatch):
 
     calls = []
 
-    def fake_git(args, cwd=None):
+    def fake_git(args, cwd=None, **kwargs):
         calls.append(args)
         if args[:1] == ["clone"] or (args and args[0] == "clone"):
             dest = Path(args[-1])
@@ -260,8 +260,8 @@ def test_clone_fetches_needed_shas_without_full_history(tmp_path, monkeypatch):
         base_url="https://github.com",
         repo_key="acme/app",
         token="t",
-        head_sha="aaa",
-        base_sha="bbb",
+        head_sha="abc1234def5678",
+        base_sha="def4567abc1234",
         cache_dir=tmp_path / "cache",
     )
     joined = [" ".join(item) for item in calls]
@@ -282,6 +282,4 @@ def test_health_reports_dependencies(hub_env, fake_redis, monkeypatch):
     response = client.get("/health")
     assert response.status_code == 200
     body = response.json()
-    assert body["status"] == "ok"
-    assert body["sqlite"] == "ok"
-    assert body["redis"] == "ok"
+    assert body == {"status": "ok"}

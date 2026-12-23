@@ -26,6 +26,16 @@ from app.auth import (
 )
 from app.db import Connection, Database, ensure_data_dirs
 from app.forms import form_list, read_form
+from app.guards import GuardError, require_http_url, require_provider, require_repo_key
+from app.llm_catalog import (
+    KEY_OPTIONAL_PROVIDERS,
+    LLM_PROVIDERS,
+    LlmCatalogError,
+    list_models,
+    require_listed_model,
+    require_llm_provider,
+    resolve_api_base,
+)
 from app.queue import cancel_rq_job, enqueue_job
 from app.security import SecretBox, hash_secret, new_connection_id
 from app.settings import CSRF_COOKIE_NAME, EDITABLE_SETTING_KEYS, effective_settings, load_settings
@@ -52,7 +62,7 @@ def _csrf_page(request: Request, name: str, extra: dict | None = None, status_co
     token = request.cookies.get(CSRF_COOKIE_NAME) or new_csrf_token()
     context = {"user": None, "csrf_token": token, "flash": None, **(extra or {})}
     response = _html(request, name, context, status_code=status_code)
-    set_csrf_cookie(response, token)
+    set_csrf_cookie(response, token, request)
     return response
 
 
@@ -122,11 +132,12 @@ async def setup_submit(request: Request):
             status_code=400,
         )
     user_id = secrets.token_urlsafe(12)
-    db.create_user(user_id, username, hash_password(password))
+    if not db.create_first_user(user_id, username, hash_password(password)):
+        return RedirectResponse("/login", status_code=303)
     session_id, csrf = create_login_session(db, user_id)
     response = RedirectResponse("/ui", status_code=303)
-    set_session_cookie(response, session_id)
-    set_csrf_cookie(response, csrf)
+    set_session_cookie(response, session_id, request)
+    set_csrf_cookie(response, csrf, request)
     return response
 
 
@@ -155,8 +166,8 @@ async def login_submit(request: Request):
     clear_login_failures(client_key)
     session_id, csrf = create_login_session(db, user["id"])
     response = RedirectResponse("/ui", status_code=303)
-    set_session_cookie(response, session_id)
-    set_csrf_cookie(response, csrf)
+    set_session_cookie(response, session_id, request)
+    set_csrf_cookie(response, csrf, request)
     return response
 
 
@@ -219,7 +230,12 @@ def connection_new(request: Request):
 
 def _connection_from_form(form: dict[str, str], existing: Connection | None) -> Connection:
     box = _box()
-    provider = form.get("provider") or (existing.provider if existing else "github")
+    try:
+        provider = require_provider(form.get("provider") or (existing.provider if existing else "github"))
+        repo_key = require_repo_key(form.get("repo_key") or (existing.repo_key if existing else ""))
+        base_url = require_http_url(form.get("base_url") or (existing.base_url if existing else ""))
+    except GuardError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     secret = form.get("webhook_secret") or ""
     token = form.get("git_token") or ""
     if existing is None and (not secret or not token):
@@ -232,8 +248,8 @@ def _connection_from_form(form: dict[str, str], existing: Connection | None) -> 
     return Connection(
         id=existing.id if existing else new_connection_id(),
         provider=provider,
-        repo_key=form.get("repo_key") or (existing.repo_key if existing else ""),
-        base_url=form.get("base_url") or (existing.base_url if existing else ""),
+        repo_key=repo_key,
+        base_url=base_url,
         webhook_secret_enc=box.encrypt(secret) if secret else existing.webhook_secret_enc,
         webhook_secret_hash=hash_secret(secret) if secret and provider == "gitlab" else (
             existing.webhook_secret_hash if existing else None
@@ -312,10 +328,17 @@ async def connection_toggle(request: Request, connection_id: str):
     return RedirectResponse("/ui/connections?flash=Đã đổi trạng thái", status_code=303)
 
 
+def _public_base(request: Request) -> str:
+    configured = load_settings().public_base_url
+    if configured:
+        return configured
+    return str(request.base_url).rstrip("/")
+
+
 @router.get("/ui/webhooks")
 def webhooks_page(request: Request):
     db = _db()
-    base = str(request.base_url).rstrip("/")
+    base = _public_base(request)
     items = [
         {
             "id": connection.id,
@@ -347,7 +370,7 @@ async def webhook_rotate(request: Request, connection_id: str):
         raise HTTPException(status_code=400, detail="webhook_secret is required")
     secret_hash = hash_secret(secret) if connection.provider == "gitlab" else None
     db.rotate_webhook_secret(connection_id, _box().encrypt(secret), secret_hash)
-    base = str(request.base_url).rstrip("/")
+    base = _public_base(request)
     items = [
         {
             "id": item.id,
@@ -371,13 +394,76 @@ async def webhook_rotate(request: Request, connection_id: str):
     )
 
 
+def _llm_page(request: Request, db: Database, extra: dict | None = None, status_code: int = 200):
+    payload = {
+        "profiles": db.list_llm_profiles(),
+        "providers": sorted(LLM_PROVIDERS),
+        "models": [],
+        "error": None,
+    }
+    if extra:
+        payload.update(extra)
+    context = _ui_context(request, db, payload)
+    if isinstance(context, RedirectResponse):
+        return context
+    return _html(request, "llm.html", context, status_code=status_code)
+
+
+def _llm_form_values(form: dict[str, str], existing: dict | None) -> tuple[str, str, str, str, str]:
+    try:
+        provider = require_llm_provider(form.get("provider") or (existing or {}).get("provider") or "deepseek")
+        api_base = resolve_api_base(provider, form.get("api_base") or (existing or {}).get("api_base"))
+    except LlmCatalogError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    api_key = form.get("api_key") or ""
+    if not api_key and existing:
+        api_key = _box().decrypt(existing["api_key_enc"])
+    if provider not in KEY_OPTIONAL_PROVIDERS and not api_key:
+        raise HTTPException(status_code=400, detail="API key is required")
+    model = (form.get("model") or "").strip()
+    if not model:
+        raise HTTPException(status_code=400, detail="model is required")
+    return provider, api_key, api_base, model, form.get("name", "").strip()
+
+
 @router.get("/ui/llm")
 def llm_page(request: Request):
     db = _db()
-    context = _ui_context(request, db, {"profiles": db.list_llm_profiles()})
-    if isinstance(context, RedirectResponse):
-        return context
-    return _html(request, "llm.html", context)
+    return _llm_page(request, db)
+
+
+@router.post("/ui/llm/models")
+async def llm_models(request: Request):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    form = await read_form(request)
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    name = form.get("name", "").strip()
+    existing = db.get_llm_profile(name) if name else None
+    try:
+        fetch_form = {**form, "model": form.get("model") or "pending"}
+        provider, api_key, api_base, _, _ = _llm_form_values(fetch_form, existing)
+        try:
+            models = list_models(provider, api_key, api_base)
+        except LlmCatalogError:
+            raise
+        except Exception as exc:
+            raise LlmCatalogError("Unable to fetch models from the provider") from exc
+    except (HTTPException, LlmCatalogError) as exc:
+        detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+        return _llm_page(request, db, {"error": detail}, status_code=400)
+    return _llm_page(
+        request,
+        db,
+        {
+            "models": models,
+            "selected_provider": provider,
+            "selected_name": name or "default",
+            "selected_base": form.get("api_base") or "",
+        },
+    )
 
 
 @router.post("/ui/llm")
@@ -389,11 +475,27 @@ async def llm_save(request: Request):
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     name = form.get("name", "").strip()
-    api_key = form.get("api_key", "")
-    model = form.get("model", "").strip()
-    if not name or not api_key or not model:
-        raise HTTPException(status_code=400, detail="name, api_key and model are required")
-    db.upsert_llm_profile(name, _box().encrypt(api_key), form.get("api_base") or None, model)
+    existing = db.get_llm_profile(name) if name else None
+    try:
+        if not name:
+            raise HTTPException(status_code=400, detail="name is required")
+        provider, api_key, api_base, model, _ = _llm_form_values(form, existing)
+        stored_model = require_listed_model(provider, api_key, api_base, model)
+    except (HTTPException, LlmCatalogError) as exc:
+        detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+        return _llm_page(
+            request,
+            db,
+            {
+                "error": detail,
+                "selected_provider": form.get("provider") or "deepseek",
+                "selected_name": name or "default",
+                "selected_base": form.get("api_base") or "",
+            },
+            status_code=400,
+        )
+    key_enc = _box().encrypt(api_key) if form.get("api_key") or existing is None else existing["api_key_enc"]
+    db.upsert_llm_profile(name, key_enc, api_base, stored_model, provider=provider)
     return RedirectResponse("/ui/llm?flash=Đã lưu hồ sơ LLM", status_code=303)
 
 
@@ -536,4 +638,5 @@ async def password_save(request: Request):
         context = _ui_context(request, db, {"error": "Mật khẩu mới tối thiểu 12 ký tự và phải khớp."})
         return _html(request, "password.html", context, status_code=400)
     db.update_password(user["id"], hash_password(password))
+    db.delete_other_sessions(user["id"], loaded["session"]["id"])
     return RedirectResponse("/ui/password?flash=Đã đổi mật khẩu", status_code=303)

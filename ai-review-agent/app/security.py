@@ -41,7 +41,11 @@ def verify_github_signature(payload_body: bytes, secret_token: str, signature_he
         raise HTTPException(status_code=403, detail="x-hub-signature-256 header is missing")
     digest = hmac.new(secret_token.encode("utf-8"), msg=payload_body, digestmod=hashlib.sha256).hexdigest()
     expected = "sha256=" + digest
-    if not hmac.compare_digest(expected, signature_header):
+    try:
+        matched = hmac.compare_digest(expected.encode("ascii"), signature_header.encode("ascii"))
+    except UnicodeEncodeError as exc:
+        raise HTTPException(status_code=403, detail="Request signatures did not match") from exc
+    if not matched:
         raise HTTPException(status_code=403, detail="Request signatures did not match")
 
 

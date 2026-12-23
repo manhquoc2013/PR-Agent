@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS llm_profiles (
     name TEXT PRIMARY KEY,
     api_key_enc TEXT NOT NULL,
     api_base TEXT,
-    model TEXT NOT NULL
+    model TEXT NOT NULL,
+    provider TEXT NOT NULL DEFAULT 'deepseek'
 );
 CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY,
@@ -127,6 +128,7 @@ class Database:
         with self.connect() as conn:
             conn.executescript(SCHEMA)
             self._ensure_job_columns(conn)
+            self._ensure_llm_columns(conn)
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -195,18 +197,21 @@ class Database:
             )
             return cur.rowcount > 0
 
-    def upsert_llm_profile(self, name: str, api_key_enc: str, api_base: str | None, model: str) -> None:
+    def upsert_llm_profile(
+        self, name: str, api_key_enc: str, api_base: str | None, model: str, provider: str = "deepseek"
+    ) -> None:
         with self.connect() as conn:
             conn.execute(
                 """
-                INSERT INTO llm_profiles (name, api_key_enc, api_base, model)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO llm_profiles (name, api_key_enc, api_base, model, provider)
+                VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(name) DO UPDATE SET
                     api_key_enc=excluded.api_key_enc,
                     api_base=excluded.api_base,
-                    model=excluded.model
+                    model=excluded.model,
+                    provider=excluded.provider
                 """,
-                (name, api_key_enc, api_base, model),
+                (name, api_key_enc, api_base, model, provider),
             )
 
     def get_llm_profile(self, name: str) -> dict[str, Any] | None:
@@ -263,6 +268,18 @@ class Database:
             if name not in existing:
                 conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} {decl}")
 
+    def _ensure_llm_columns(self, conn: sqlite3.Connection) -> None:
+        existing = {row[1] for row in conn.execute("PRAGMA table_info(llm_profiles)").fetchall()}
+        if "provider" not in existing:
+            conn.execute("ALTER TABLE llm_profiles ADD COLUMN provider TEXT NOT NULL DEFAULT 'deepseek'")
+        rows = conn.execute("SELECT name, model, provider FROM llm_profiles").fetchall()
+        from app.llm_catalog import infer_provider
+
+        for row in rows:
+            inferred = infer_provider(row["model"], row["provider"])
+            if inferred != row["provider"]:
+                conn.execute("UPDATE llm_profiles SET provider = ? WHERE name = ?", (inferred, row["name"]))
+
     def list_connections(self) -> list[Connection]:
         with self.connect() as conn:
             rows = conn.execute("SELECT * FROM webhook_connections ORDER BY repo_key, id").fetchall()
@@ -278,7 +295,7 @@ class Database:
 
     def list_llm_profiles(self) -> list[dict[str, Any]]:
         with self.connect() as conn:
-            rows = conn.execute("SELECT name, api_base, model FROM llm_profiles ORDER BY name").fetchall()
+            rows = conn.execute("SELECT name, api_base, model, provider FROM llm_profiles ORDER BY name").fetchall()
         return [dict(row) for row in rows]
 
     def list_jobs(self, limit: int = 100) -> list[dict[str, Any]]:
@@ -319,14 +336,30 @@ class Database:
             row = conn.execute("SELECT COUNT(*) AS n FROM users").fetchone()
         return int(row["n"] if row else 0)
 
-    def create_user(self, user_id: str, username: str, password_hash: str) -> None:
+    def create_first_user(self, user_id: str, username: str, password_hash: str) -> bool:
         from datetime import UTC, datetime
 
-        with self.connect() as conn:
+        conn = sqlite3.connect(self.path, timeout=SQLITE_TIMEOUT_SECONDS)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute(f"PRAGMA busy_timeout={int(SQLITE_BUSY_TIMEOUT_MS)}")
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT COUNT(*) AS n FROM users").fetchone()
+            if int(row["n"] if row else 0) > 0:
+                conn.rollback()
+                return False
             conn.execute(
                 "INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
                 (user_id, username, password_hash, datetime.now(UTC).isoformat()),
             )
+            conn.commit()
+            return True
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def get_user_by_username(self, username: str) -> dict[str, Any] | None:
         with self.connect() as conn:
@@ -357,6 +390,22 @@ class Database:
     def delete_session(self, session_id: str) -> None:
         with self.connect() as conn:
             conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+
+    def delete_other_sessions(self, user_id: str, keep_session_id: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "DELETE FROM sessions WHERE user_id = ? AND id != ?",
+                (user_id, keep_session_id),
+            )
+
+    def prune_job_logs(self, retention_days: int) -> None:
+        from datetime import UTC, datetime, timedelta
+
+        if retention_days <= 0:
+            return
+        cutoff = (datetime.now(UTC) - timedelta(days=retention_days)).isoformat()
+        with self.connect() as conn:
+            conn.execute("DELETE FROM job_logs WHERE created_at < ?", (cutoff,))
 
     def set_hub_setting(self, key: str, value: str) -> None:
         with self.connect() as conn:

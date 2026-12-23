@@ -49,10 +49,13 @@ DEFAULT_KODUS_TIMEOUT_SECONDS = 180
 DEFAULT_KODUS_MAX_MEMORY_MB = 512
 DEFAULT_HTTP_PORT = 8080
 MAX_WEBHOOK_BODY_BYTES = 2 * 1024 * 1024
+MAX_FORM_BODY_BYTES = 64 * 1024
+DEFAULT_JOB_LOG_RETENTION_DAYS = 30
+HSTS_MAX_AGE_SECONDS = 31536000
 SQLITE_TIMEOUT_SECONDS = 30
 SQLITE_BUSY_TIMEOUT_MS = 30000
 MIN_PASSWORD_LENGTH = 12
-SESSION_TTL_SECONDS = 7 * 24 * 3600
+SESSION_TTL_SECONDS = 24 * 3600
 SESSION_COOKIE_NAME = "hub_session"
 CSRF_COOKIE_NAME = "hub_csrf"
 EDITABLE_SETTING_KEYS = (
@@ -110,7 +113,12 @@ class HubSettings:
     openai_api_base: str
     ollama_api_base: str
     ollama_api_key: str
+    anthropic_api_key: str
+    openrouter_api_key: str
     pr_agent_model: str
+    public_base_url: str
+    enable_openapi: bool
+    job_log_retention_days: int
 
     @property
     def sqlite_path(self) -> Path:
@@ -163,7 +171,12 @@ def load_settings() -> HubSettings:
         openai_api_base=_env("OPENAI_API_BASE"),
         ollama_api_base=_env("OLLAMA_API_BASE"),
         ollama_api_key=_env("OLLAMA_API_KEY"),
+        anthropic_api_key=_env("ANTHROPIC_API_KEY"),
+        openrouter_api_key=_env("OPENROUTER_API_KEY"),
         pr_agent_model=_env("PR_AGENT_MODEL", "deepseek/deepseek-v4-pro"),
+        public_base_url=_env("PUBLIC_BASE_URL").rstrip("/"),
+        enable_openapi=_env_bool("HUB_ENABLE_OPENAPI", False),
+        job_log_retention_days=_env_int("JOB_LOG_RETENTION_DAYS", DEFAULT_JOB_LOG_RETENTION_DAYS),
     )
 
 
