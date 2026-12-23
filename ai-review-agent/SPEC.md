@@ -1,23 +1,29 @@
-# Spec: bundled PR-Agent hub and LLM model catalog
+# Spec: hub accounts and permissions
 
 ## Objective
 
-Ship one hub application that already contains PR-Agent, so operators do not deploy the reviewer separately. Configure the AI model from the admin UI: pick a provider, supply credentials, fetch the live model list, then save. Success: `docker compose up --build` starts Redis plus one hub container; `ai-review-agent` starts API and worker together; saving an LLM profile fails unless the provider model list can be fetched and contains the chosen model.
+Replace the single shared admin login with managed accounts. An admin creates users, assigns a role, optionally overrides individual permissions, resets passwords, and locks accounts. Success: a viewer can open jobs but cannot change connections; an operator can run reviews; only `manage_users` can open the accounts screen; REST `ADMIN_TOKEN` stays unchanged.
 
 ## Decisions (interrogation)
 
-1. One Compose hub container runs uvicorn and the RQ worker as two processes. Redis stays a separate service.
-2. Local default is one command, `ai-review-agent`, which starts API and worker. `ai-review-worker` remains available for a split worker.
-3. LLM UI: choose provider, enter key/base, fetch models, then select a model.
-4. Providers: DeepSeek, OpenAI, OpenAI-compatible, Ollama, OpenRouter, Anthropic.
-5. UI profile wins when present; environment keys are fallback only when no profile exists.
-6. Blank API key on edit keeps the stored key. Ollama may omit the key.
-7. Save re-fetches the provider model list and accepts only a model id from that list. Fetch failure blocks save.
-8. No new Python packages. No git commit. Do not edit `pr_agent/`.
+1. Build multi-account management with grantable access.
+2. Only an account with `manage_users` creates or locks users. No self-registration.
+3. Roles `admin`, `operator`, `viewer` plus per-account permission overrides.
+4. Permissions: `view_jobs`, `run_review`, `manage_connections`, `manage_llm`, `manage_settings`, `manage_users`.
+5. Scope is hub-wide. No per-repo ACL.
+6. Admin creates, changes role, overrides permissions, resets password, locks/unlocks. No hard delete.
+7. Role `admin` always has every permission. At least one enabled admin remains.
+8. Viewer default: `view_jobs`. Operator default: `view_jobs`, `run_review`.
+9. Locked accounts cannot log in. Existing sessions for that user are deleted.
+10. New accounts get a generated password shown once. The user can change it later on the password page.
+11. Every signed-in account can change its own password.
+12. REST continues to use `ADMIN_TOKEN` with full access.
+13. `/setup` still creates the first user, who becomes `admin`.
+14. No new Python packages. No git commit. Do not edit `pr_agent/`.
 
 ## Tech Stack
 
-Python ≥ 3.12, FastAPI, SQLite, Redis/RQ, Jinja2, HTMX, httpx, embedded PR-Agent.
+Python ≥ 3.12, FastAPI, SQLite, Redis, Jinja2, HTMX.
 
 ## Commands
 
@@ -25,59 +31,50 @@ Python ≥ 3.12, FastAPI, SQLite, Redis/RQ, Jinja2, HTMX, httpx, embedded PR-Age
 cd ai-review-agent
 .\.venv\Scripts\python.exe -m pytest tests -q --tb=short
 .\.venv\Scripts\ruff.exe check app tests scripts
-.\.venv\Scripts\python.exe -m app.main
 ```
 
 ## Project Structure
 
 ```
-ai-review-agent/app/llm_catalog.py   → provider defaults, list models, prefixed model ids
-ai-review-agent/app/supervisor.py    → start worker beside the API
-ai-review-agent/app/templates/llm.html
-ai-review-agent/docker-compose.yml
+ai-review-agent/app/permissions.py
+ai-review-agent/app/db.py
+ai-review-agent/app/ui.py
+ai-review-agent/app/templates/users.html
+ai-review-agent/app/templates/user_form.html
+ai-review-agent/tests/test_users.py
 ```
 
 ## Code Style
 
-Match existing hub modules: 120-character lines, double quotes, parameterized SQL.
+Match hub modules: 120-character lines, double quotes, parameterized SQL.
 
 ## Testing Strategy
 
-Pytest under `ai-review-agent/tests`. Mock httpx for model listing. Cover save rejection when fetch fails or the model is absent, blank-key edit, Ollama without a key, credential mapping for Anthropic/OpenRouter, and supervisor starting the worker process.
+Cover first-user admin migration, default role permissions, overrides, route 403s, generated password shown once, lock kills session, last-admin guard, and CSRF on user POST.
 
 ## Boundaries
 
-- Always: SSRF checks on custom `api_base`; CSRF on UI POST; secrets never rendered after save.
-- Ask first: new packages, editing `pr_agent/`, embedding Redis in the hub image.
-- Never: put API keys in model-list URLs; commit secrets.
+- Always: hash passwords; CSRF; never re-render stored hashes; hide nav items the user cannot open.
+- Ask first: new packages, per-repo ACL, replacing `ADMIN_TOKEN`.
+- Never: store generated passwords after the response; commit secrets.
 
 ## Functional Requirements
 
-### llm-catalog
-
-1. `llm_profiles` stores `provider` in `{deepseek, openai, openai_compat, ollama, openrouter, anthropic}`. Existing rows infer provider from the model prefix, else `deepseek`.
-2. Default API bases: DeepSeek `https://api.deepseek.com`, OpenAI `https://api.openai.com/v1`, OpenRouter `https://openrouter.ai/api/v1`, Anthropic `https://api.anthropic.com`, Ollama `http://127.0.0.1:11434`. `openai_compat` requires a custom base.
-3. Custom `api_base` must pass the existing http(s) URL guard.
-4. Model listing:
-   - OpenAI, DeepSeek, OpenAI-compatible, OpenRouter: `GET {base}/models` with `Authorization: Bearer`.
-   - Anthropic: `GET {base}/v1/models` with `x-api-key` and `anthropic-version`.
-   - Ollama: `GET {base}/api/tags`; key optional.
-5. UI `POST /ui/llm/models` returns the fetched ids. Save calls the same fetch and rejects unknown models or fetch errors with 400.
-6. Stored PR-Agent model ids are provider-prefixed (`deepseek/…`, `openai/…`, `ollama/…`, `openrouter/…`, `anthropic/…`). OpenAI-compatible uses `openai/{id}` plus `OPENAI.API_BASE`.
-7. `apply_app_credentials` maps profile provider to `DEEPSEEK.KEY`, `OPENAI.KEY`, `OLLAMA.*`, `OPENROUTER.KEY`, or `ANTHROPIC.KEY`.
-
-### bundle-runtime
-
-8. `app.main:run` starts `python -m app.queue_worker` then uvicorn; stopping the API terminates the worker.
-9. Compose replaces `webhook-api` and `review-worker` with one `hub` service using the same image and shared `/data` volume.
-10. README and `review_hub.md` describe the single command, Compose services, UI model fetch, and env fallback.
+1. `users` stores `role`, `enabled`, `permissions_json`. Existing rows become enabled admins.
+2. Effective permissions: admin → all; otherwise role defaults replaced by `permissions_json` when that JSON is a list.
+3. UI routes enforce the matching permission and return 403 HTML when denied.
+4. Nav shows only allowed sections. Password stays visible for every signed-in user.
+5. `/ui/users` lists accounts. Create generates a password, stores only the hash, and shows the password once.
+6. Edit can change role and permission checkboxes for non-admin roles. Admin checkboxes stay locked on.
+7. Reset password generates a new password, shows it once, and deletes that user's sessions.
+8. Lock sets `enabled=0` and deletes sessions. Unlock restores login. Last enabled admin cannot be locked or demoted.
+9. Login of a locked account fails with a Vietnamese error.
 
 ## Success Criteria
 
 - Hub pytest and ruff clean.
-- LLM save without a successful model list returns 400.
-- Compose file has services `redis` and `hub` only.
-- `apply_app_credentials` sets `ANTHROPIC.KEY` for an Anthropic profile.
+- Viewer GET `/ui/connections` is 403. Operator GET `/ui/jobs` is 200 and POST `/ui/manual-review` is allowed.
+- Creating a user returns the generated password once. Locking that user makes the next login fail.
 
 ## Open Questions
 

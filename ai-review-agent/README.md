@@ -69,7 +69,9 @@ REST: `POST /admin/llm-profiles/{name}` with `Authorization: Bearer $ADMIN_TOKEN
 
 ## Admin UI
 
-Vietnamese screens: connections, webhook URLs and secret rotation, LLM profiles, jobs (logs, cancel, retry), settings overlay, password change. The first visit uses `/setup`; afterwards that path redirects to `/login`.
+Vietnamese screens: connections, webhook URLs and secret rotation, LLM profiles, jobs (manual MR/PR URL, logs, cancel, retry), settings overlay, password change. The first visit uses `/setup`; afterwards that path redirects to `/login`.
+
+On `/ui/jobs`, paste an open GitHub `/pull/N` or GitLab `/merge_requests/N` URL. The hub matches exactly one enabled connection, then queues the same review pipeline as a webhook. A completed SHA can be reviewed again. A SHA that is already queued or running is rejected.
 
 ## REST
 
@@ -79,3 +81,5 @@ Webhook URLs:
 - GitHub: `POST /webhooks/github/{connection_id}`
 
 Admin REST calls need `Authorization: Bearer $ADMIN_TOKEN`. The UI uses a separate username and password.
+
+`POST /admin/reviews` with JSON `{ "url": "<mr-or-pr-url>" }` queues a manual review and returns `202` with `job_id`.

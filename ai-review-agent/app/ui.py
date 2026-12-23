@@ -36,6 +36,7 @@ from app.llm_catalog import (
     require_llm_provider,
     resolve_api_base,
 )
+from app.manual_review import ManualReviewError, submit_review_url
 from app.queue import cancel_rq_job, enqueue_job
 from app.security import SecretBox, hash_secret, new_connection_id
 from app.settings import CSRF_COOKIE_NAME, EDITABLE_SETTING_KEYS, effective_settings, load_settings
@@ -502,10 +503,38 @@ async def llm_save(request: Request):
 @router.get("/ui/jobs")
 def jobs_page(request: Request):
     db = _db()
-    context = _ui_context(request, db, {"jobs": db.list_jobs()})
+    context = _ui_context(request, db, {"jobs": db.list_jobs(), "error": None, "review_url": ""})
     if isinstance(context, RedirectResponse):
         return context
     return _html(request, "jobs.html", context)
+
+
+@router.get("/ui/manual-review")
+def manual_review_get():
+    return RedirectResponse("/ui/jobs", status_code=303)
+
+
+@router.post("/ui/manual-review")
+async def jobs_manual_review(request: Request):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    form = await read_form(request)
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    review_url = (form.get("url") or "").strip()
+    try:
+        result = submit_review_url(review_url, db)
+    except ManualReviewError as exc:
+        context = _ui_context(
+            request,
+            db,
+            {"jobs": db.list_jobs(), "error": str(exc), "review_url": review_url},
+        )
+        if isinstance(context, RedirectResponse):
+            return context
+        return _html(request, "jobs.html", context, status_code=exc.status_code)
+    return RedirectResponse(f"/ui/jobs/{result['job_id']}", status_code=303)
 
 
 @router.get("/ui/jobs/table")

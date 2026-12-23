@@ -1,8 +1,9 @@
-# Capability Map: bundled hub runtime and LLM catalog
+# Capability Map: hub accounts and permissions
 
 | Module id | Responsibility | Depends on |
 |---|---|---|
-| llm-catalog | Provider allowlist, fetch model ids, save-time revalidation, credential mapping into PR-Agent | — |
-| bundle-runtime | One local command and one Compose hub container running API + worker; Redis stays separate | llm-catalog |
+| account-store | User role, enabled flag, permission overrides, session invalidation | — |
+| rbac-gate | Resolve effective permissions and block UI routes | account-store |
+| users-ui | Admin screens to create, override, reset password, lock accounts | rbac-gate |
 
-Build order: llm-catalog → bundle-runtime
+Build order: account-store → rbac-gate → users-ui

@@ -4,9 +4,23 @@
 <div class="page-head">
   <div>
     <h1>Công việc</h1>
-    <p class="lede">Danh sách tự làm mới mỗi 8 giây. Có thể hủy job đang chờ hoặc chạy lại job lỗi.</p>
+    <p class="lede">Dán link MR/PR đang mở để review thủ công, hoặc chờ webhook. Danh sách tự làm mới mỗi 8 giây.</p>
   </div>
 </div>
+{% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+<section class="card form-card stack-gap">
+  <h2 class="panel-title">Review thủ công</h2>
+  <form class="form-grid" method="post" action="/ui/manual-review">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="review-url">Link MR/PR</label>
+      <input id="review-url" name="url" type="url" required maxlength="2048" value="{{ review_url or "" }}"
+             placeholder="https://git.etc.vn/group/project/-/merge_requests/12">
+      <p class="hint">GitHub `/pull/N` hoặc GitLab `/merge_requests/N`. Repo phải có kết nối đang bật.</p>
+    </div>
+    <button class="button-primary" type="submit">Chạy review</button>
+  </form>
+</section>
 <section class="card">
   <div id="job-table" hx-get="/ui/jobs/table" hx-trigger="every 8s" hx-swap="innerHTML">
     {% include "jobs_table.html" %}

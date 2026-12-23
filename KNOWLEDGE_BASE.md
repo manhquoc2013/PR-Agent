@@ -69,7 +69,7 @@
 - **Core purpose:** Wrap PR-Agent in one hub application: webhook API, RQ worker, deterministic impact graph, sanitizer, embedded reviewer, upsert publisher.
 - **How it works:** Verify webhook → idempotency key → enqueue → clone/diff → AST/graph depth 1–2 → prune callers at 15 → mask secrets → run embedded `/review` → upsert summary + inline notes. `ai-review-agent` starts API and worker together. Compose runs `redis` and one `hub` container that already contains PR-Agent.
 - **Key technical components:**
-  - *Inputs / Triggers:* GitLab MR / GitHub PR webhooks, or the admin UI.
+  - *Inputs / Triggers:* GitLab MR / GitHub PR webhooks, `/ai-review` comments, or a pasted MR/PR URL on `/ui/jobs` / `POST /admin/reviews`.
   - *Core Logic / Rules:* Impact context target 1,500–3,000 tokens; `MAX_IMPACT_CALLERS=15`; `IMPACT_MAX_CHARS=9000`. LLM profiles are chosen in `/ui/llm`: provider, key/base, live model fetch, then save. Save re-fetches the list. UI profile wins; env keys are fallback only when no profile exists.
   - *Outputs / Side-effects:* One summary comment with blast-radius table and inline findings.
 - **Notes & Risks:** Layout stays in `ai-review-agent/`; do not edit `pr_agent/` for hub behavior. OpenAI-compatible hosts must expose a model list. Docker Ollama uses `http://host.docker.internal:11434`.

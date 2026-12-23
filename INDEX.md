@@ -48,7 +48,7 @@ Do not import or copy code from `knowledges/` into `pr_agent/`. Read it as a ref
 | Code / Topic | File path | One-line summary |
 |---|---|---|
 | INDEX.md | `INDEX.md` | Navigation for sidecar knowledge |
-| ai-review-agent | `ai-review-agent/` | Bundled review hub: one command, one Compose service, UI model catalog |
+| ai-review-agent | `ai-review-agent/` | Bundled review hub: webhooks, manual MR/PR URL review, UI model catalog |
 | KNOWLEDGE_BASE.md | `KNOWLEDGE_BASE.md` | Detailed modules for chunking |
 | Fetch library | `scripts/fetch-knowledges.ps1` | Clone/update `knowledges/` and restore design |
 | Sources manifest | `scripts/knowledges-sources.json` | 13 GitHub repos + local design asset |

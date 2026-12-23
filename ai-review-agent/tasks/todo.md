@@ -1,27 +1,26 @@
-# Tasks: bundled hub and LLM catalog
+# Tasks: hub accounts and permissions
 
-## Wave 1: llm-catalog
+## Wave 1: account-store
 
-- [x] **Task 1: Provider catalog and model listing** (M)
-  - **Scope**: Allowlist providers; default bases; httpx fetch; parse OpenAI/Anthropic/Ollama payloads.
-  - **Verify**: `.\.venv\Scripts\python.exe -m pytest tests/test_llm.py -q --tb=short`
-  - **Files**: `app/llm_catalog.py`, `app/db.py`, `tests/test_llm.py`
+- [ ] **Task 1: Persist role, enabled, permission overrides** (M)
+  - **Scope**: Migrate users; first user admin; list/create/update/lock; delete sessions by user.
+  - **Verify**: `.\.venv\Scripts\python.exe -m pytest tests/test_users.py -q --tb=short`
+  - **Files**: `app/db.py`, `app/permissions.py`, `tests/test_users.py`
 
-- [x] **Task 2: UI fetch, save revalidation, credential mapping** (M)
-  - **Scope**: LLM form provider + fetch; save re-fetches; blank key keeps secret; apply keys per provider.
-  - **Verify**: `.\.venv\Scripts\python.exe -m pytest tests/test_llm.py tests/test_hub.py tests/test_auth.py -q --tb=short`
-  - **Files**: `app/ui.py`, `app/main.py`, `app/pr_agent_runner.py`, `app/templates/llm.html`
+## Wave 2: rbac-gate and users-ui
 
-## Checkpoint: catalog
-- [x] Model listing and save guards pass
+- [ ] **Task 2: Enforce permissions and accounts screens** (M)
+  - **Scope**: Gate UI routes and nav; users list/create/edit/reset/lock; generated password once.
+  - **Verify**: `.\.venv\Scripts\python.exe -m pytest tests/test_users.py tests/test_auth.py -q --tb=short`
+  - **Files**: `app/ui.py`, `app/auth.py`, templates, `tests/test_users.py`
 
-## Wave 2: bundle-runtime
+## Wave 3: docs
 
-- [x] **Task 3: One command and one Compose hub service** (M)
-  - **Scope**: Supervisor starts worker with API; Compose `hub` replaces split services; docs.
-  - **Verify**: full pytest + ruff; compose has `hub` and `redis`
-  - **Files**: `app/supervisor.py`, `app/main.py`, `docker-compose.yml`, `README.md`, `docs/docs/installation/review_hub.md`
+- [ ] **Task 3: Document accounts and default roles** (S)
+  - **Scope**: README and `review_hub.md`.
+  - **Verify**: full pytest + ruff
+  - **Files**: `README.md`, `docs/docs/installation/review_hub.md`
 
 ## Checkpoint: Complete
-- [x] All SPEC success criteria met
-- [x] Full pytest and ruff clean
+- [ ] All SPEC success criteria met
+- [ ] Full pytest and ruff clean

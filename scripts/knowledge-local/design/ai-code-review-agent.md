@@ -1,6 +1,6 @@
 # AI Code Review Agent (Base: `The-PR-Agent/pr-agent`) — Thiết kế & Triển khai đầy đủ
 
-Tài liệu này mô tả kiến trúc đã triển khai trong `ai-review-agent/`: một hub đã chứa PR-Agent, Redis tách riêng, cấu hình model từ UI (chọn provider, tải danh sách model, rồi lưu), quản lý kết nối Webhook, Blast Radius, trả kết quả PR/MR và CI/CD trên nền **`The-PR-Agent/pr-agent`**.
+Tài liệu này mô tả kiến trúc đã triển khai trong `ai-review-agent/`: một hub đã chứa PR-Agent, Redis tách riêng, cấu hình model từ UI (chọn provider, tải danh sách model, rồi lưu), quản lý kết nối Webhook, review thủ công bằng link MR/PR, Blast Radius, trả kết quả PR/MR và CI/CD trên nền **`The-PR-Agent/pr-agent`**.
 
 ---
 

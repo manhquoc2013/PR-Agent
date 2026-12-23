@@ -25,6 +25,7 @@ from app.guards import (
     require_url_for_connection,
 )
 from app.idempotency import IdempotencyStore, idempotency_key
+from app.manual_review import ManualReviewError, submit_review_url
 from app.queue import cancel_rq_job, enqueue_job, redis_client
 from app.security import (
     SecretBox,
@@ -109,6 +110,10 @@ class LlmProfileIn(BaseModel):
     api_base: str | None = None
     model: str
     provider: str = "deepseek"
+
+
+class ReviewUrlIn(BaseModel):
+    url: str
 
 
 def _db() -> Database:
@@ -303,6 +308,15 @@ def list_profiles(_: None = Depends(require_admin_header)) -> dict:
 @app.get("/admin/jobs")
 def list_jobs(_: None = Depends(require_admin_header)) -> dict:
     return {"items": _db().list_jobs()}
+
+
+@app.post("/admin/reviews")
+def create_manual_review(body: ReviewUrlIn, _: None = Depends(require_admin_header)) -> JSONResponse:
+    try:
+        result = submit_review_url(body.url, _db())
+    except ManualReviewError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    return JSONResponse(status_code=202, content=result)
 
 
 @app.post("/admin/jobs/{job_id}/cancel")

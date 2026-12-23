@@ -240,6 +240,19 @@ class Database:
             row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         return dict(row) if row else None
 
+    def find_active_job(self, provider: str, repo_key: str, mr_iid: int, head_sha: str) -> dict[str, Any] | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM jobs
+                WHERE provider = ? AND repo_key = ? AND mr_iid = ? AND head_sha = ?
+                  AND status IN ('queued', 'running')
+                ORDER BY rowid DESC LIMIT 1
+                """,
+                (provider, repo_key, mr_iid, head_sha),
+            ).fetchone()
+        return dict(row) if row else None
+
     def cancel_jobs_for_mr(self, provider: str, repo_key: str, mr_iid: int, keep_sha: str) -> list[str]:
         with self.connect() as conn:
             rows = conn.execute(

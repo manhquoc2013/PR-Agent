@@ -66,7 +66,7 @@ After setup, `/setup` redirects to `/login`. The Vietnamese UI covers:
 - Connections: create, edit, enable or disable (no delete)
 - Webhooks: copy the receive URL and rotate the secret
 - LLM profiles: choose a provider, fetch models, then save
-- Jobs: status, logs, cancel, retry
+- Jobs: paste an open MR/PR URL for a manual review, then status, logs, cancel, retry
 - Settings stored in SQLite, overriding environment defaults
 - Password change
 
@@ -80,6 +80,8 @@ Register a connection in the UI or with `POST /admin/connections`. Point the pro
 - GitHub: `https://<host>/webhooks/github/{connection_id}`
 
 The hub returns `202 Accepted` after enqueue. Comment command `/ai-review` is queued immediately; the worker resolves the head SHA.
+
+Manual review: `POST /admin/reviews` with `{ "url": "https://git.etc.vn/group/project/-/merge_requests/12" }` and `Authorization: Bearer $ADMIN_TOKEN`, or paste the same URL on `/ui/jobs`. The URL must match exactly one enabled connection. Only open MR/PRs are accepted. Manual submit re-runs a completed SHA and rejects a SHA that is already queued or running.
 
 ## Review results, approve, and merge
 
