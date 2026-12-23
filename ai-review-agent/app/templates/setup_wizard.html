@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Setup{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Setup</h1>
+    <p class="lede">Finish hub configuration in order. Completed steps are skipped. Existing records are kept.</p>
+  </div>
+</div>
+<ol class="setup-steps">
+  <li class="{% if step == 'llm' %}is-current{% elif llm_done %}is-done{% endif %}">LLM profile</li>
+  <li class="{% if step == 'connection' %}is-current{% elif connection_done %}is-done{% endif %}">Git connection</li>
+  <li class="{% if step == 'webhook' %}is-current{% elif webhook_done %}is-done{% endif %}">Webhook URLs</li>
+  <li class="{% if step == 'settings' %}is-current{% elif settings_done %}is-done{% endif %}">Review settings</li>
+</ol>
+{% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+
+{% if step == "llm" %}
+<form class="card form-card form-grid" method="post" action="/ui/setup/llm">
+  <h2 class="panel-title">LLM profile</h2>
+  <p class="lede">Choose a provider, load models, then save. A saved profile is used before environment keys.</p>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="field">
+    <label for="llm-name">Name</label>
+    <input id="llm-name" name="name" type="text" required value="{{ selected_name or 'default' }}">
+  </div>
+  <div class="field">
+    <label for="llm-provider">Provider</label>
+    <select id="llm-provider" name="provider" required>
+      {% for item in providers %}
+      <option value="{{ item }}" {% if item == (selected_provider or "deepseek") %}selected{% endif %}>{{ item }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="llm-key">API key</label>
+    <input id="llm-key" name="api_key" type="password" autocomplete="new-password">
+    <p class="hint">Ollama may omit the key. OpenAI-compatible requires a custom API base.</p>
+  </div>
+  <div class="field">
+    <label for="llm-base">API base</label>
+    <input id="llm-base" name="api_base" type="url" value="{{ selected_base or '' }}">
+  </div>
+  <div class="field">
+    <label for="llm-model">Model</label>
+    {% if models %}
+    <select id="llm-model" name="model" required>
+      {% for item in models %}
+      <option value="{{ item }}">{{ item }}</option>
+      {% endfor %}
+    </select>
+    {% else %}
+    <input id="llm-model" name="model" type="text">
+    <p class="hint">Load models before saving.</p>
+    {% endif %}
+  </div>
+  <div class="actions">
+    <button class="button-secondary" type="submit" formaction="/ui/setup/llm/models" formnovalidate>Load models</button>
+    <button class="button-primary" type="submit">Save and continue</button>
+  </div>
+</form>
+{% elif step == "connection" %}
+<form class="card form-card form-grid" method="post" action="/ui/setup/connection">
+  <h2 class="panel-title">Git connection</h2>
+  <p class="lede">GitHub, GitLab, and self-hosted base URLs are supported.</p>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="field">
+    <label for="provider">Provider</label>
+    <select id="provider" name="provider">
+      <option value="github">GitHub</option>
+      <option value="gitlab">GitLab</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="repo_key">Repo</label>
+    <input id="repo_key" name="repo_key" type="text" required placeholder="org/repo">
+  </div>
+  <div class="field">
+    <label for="base_url">Base URL</label>
+    <input id="base_url" name="base_url" type="url" required value="https://github.com">
+    <p class="hint">Use the self-hosted origin, for example https://git.example.com.</p>
+  </div>
+  <div class="field">
+    <label for="webhook_secret">Webhook secret</label>
+    <input id="webhook_secret" name="webhook_secret" type="password" required autocomplete="new-password">
+  </div>
+  <div class="field">
+    <label for="git_token">Git token</label>
+    <input id="git_token" name="git_token" type="password" required autocomplete="new-password">
+  </div>
+  <input type="hidden" name="enabled" value="1">
+  <input type="hidden" name="llm_profile" value="default">
+  <input type="hidden" name="triggers" value="open, push">
+  <button class="button-primary" type="submit">Save and continue</button>
+</form>
+{% elif step == "webhook" %}
+<section class="card stack-gap">
+  <h2 class="panel-title">Webhook URLs</h2>
+  <p class="lede">Paste each URL into the matching GitHub or GitLab webhook settings. Use the secret you saved with the connection.</p>
+  {% for item in connections %}
+  <article class="webhook-card">
+    <h3>{{ item.repo_key }}</h3>
+    <p class="meta">{{ item.provider }}</p>
+    <div class="copy-row">
+      <code id="setup-webhook-{{ item.id }}">{{ item.webhook_url }}</code>
+      <button class="button button-secondary" type="button" data-copy="#setup-webhook-{{ item.id }}">Copy URL</button>
+    </div>
+  </article>
+  {% endfor %}
+  <form method="post" action="/ui/setup/webhook">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="button-primary" type="submit">Continue</button>
+  </form>
+</section>
+{% elif step == "settings" %}
+<form class="settings-grid" method="post" action="/ui/setup/settings">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <fieldset>
+    <legend>Review automation</legend>
+    <p class="lede">Safe defaults are already filled. Keep them unless you need a different merge policy.</p>
+    <label class="check"><input type="checkbox" name="AUTO_APPROVE_CLEAN_REVIEW" value="true" {% if settings.auto_approve_clean_review %}checked{% endif %}><span>Approve when the review is clean</span></label>
+    <label class="check"><input type="checkbox" name="AUTO_MERGE_CLEAN_REVIEW" value="true" {% if settings.auto_merge_clean_review %}checked{% endif %}><span>Merge after a successful approve</span></label>
+    <label class="check"><input type="checkbox" name="REQUIRE_CI_FOR_AUTO_MERGE" value="true" {% if settings.require_ci_for_auto_merge %}checked{% endif %}><span>Require CI passed before merge</span></label>
+    <div class="field">
+      <label for="AUTO_MERGE_METHOD">Merge method</label>
+      <select id="AUTO_MERGE_METHOD" name="AUTO_MERGE_METHOD">
+        {% for method in ["merge", "squash", "rebase"] %}
+        <option value="{{ method }}" {% if settings.auto_merge_method == method %}selected{% endif %}>{{ method }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="AUTO_MERGE_CI_WAIT_SECONDS">CI wait (seconds)</label>
+      <input id="AUTO_MERGE_CI_WAIT_SECONDS" type="number" name="AUTO_MERGE_CI_WAIT_SECONDS" value="{{ settings.auto_merge_ci_wait_seconds }}">
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Operating limits</legend>
+    <div class="field">
+      <label for="MAX_IMPACT_CALLERS">Max callers</label>
+      <input id="MAX_IMPACT_CALLERS" type="number" name="MAX_IMPACT_CALLERS" value="{{ settings.max_impact_callers }}">
+    </div>
+    <div class="field">
+      <label for="IMPACT_MAX_CHARS">Impact character limit</label>
+      <input id="IMPACT_MAX_CHARS" type="number" name="IMPACT_MAX_CHARS" value="{{ settings.impact_max_chars }}">
+    </div>
+    <div class="field">
+      <label for="JOB_RETRY_LIMIT">Retry limit</label>
+      <input id="JOB_RETRY_LIMIT" type="number" name="JOB_RETRY_LIMIT" value="{{ settings.job_retry_limit }}">
+    </div>
+    <div class="field">
+      <label for="PR_AGENT_MODEL">Default model</label>
+      <input id="PR_AGENT_MODEL" name="PR_AGENT_MODEL" type="text" value="{{ settings.pr_agent_model }}">
+    </div>
+  </fieldset>
+  <div class="actions">
+    <button class="button-secondary" type="submit" name="keep_defaults" value="1">Keep defaults</button>
+    <button class="button-primary" type="submit">Save settings</button>
+  </div>
+</form>
+{% else %}
+<section class="card empty">
+  <strong>Setup is complete.</strong>
+  You can reopen this page later. Existing connections, profiles, and settings stay in place.
+  <p><a class="button button-primary" href="/ui/jobs">Go to jobs</a></p>
+</section>
+{% endif %}
+{% endblock %}

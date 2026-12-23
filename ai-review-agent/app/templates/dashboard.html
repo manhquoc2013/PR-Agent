@@ -1,35 +1,35 @@
 {% extends "base.html" %}
 {% from "_ui.html" import status_chip %}
-{% block title %}Tổng quan{% endblock %}
+{% block title %}Overview{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Tổng quan</h1>
-    <p class="lede">Theo dõi kết nối webhook, hồ sơ LLM và hàng đợi review.</p>
+    <h1>Overview</h1>
+    <p class="lede">Track webhook connections, LLM profiles, and the review queue.</p>
   </div>
   {% if can.manage_connections %}
-  <a class="button button-primary" href="/ui/connections/new">Thêm kết nối</a>
+  <a class="button button-primary" href="/ui/connections/new">Add connection</a>
   {% endif %}
 </div>
 <div class="kpi-grid">
   {% if can.manage_connections %}
-  <article class="card kpi"><a href="/ui/connections"><span class="label">Kết nối đang bật</span><span class="value">{{ enabled_count }}/{{ connection_count }}</span></a></article>
+  <article class="card kpi"><a href="/ui/connections"><span class="label">Enabled connections</span><span class="value">{{ enabled_count }}/{{ connection_count }}</span></a></article>
   {% endif %}
   {% if can.view_jobs %}
-  <article class="card kpi"><a href="/ui/jobs"><span class="label">Đang chờ / chạy</span><span class="value">{{ active_job_count }}</span></a></article>
-  <article class="card kpi"><a href="/ui/jobs"><span class="label">Công việc lỗi</span><span class="value">{{ failed_job_count }}</span></a></article>
+  <article class="card kpi"><a href="/ui/jobs"><span class="label">Queued / running</span><span class="value">{{ active_job_count }}</span></a></article>
+  <article class="card kpi"><a href="/ui/jobs"><span class="label">Failed jobs</span><span class="value">{{ failed_job_count }}</span></a></article>
   {% endif %}
   {% if can.manage_llm %}
-  <article class="card kpi"><a href="/ui/llm"><span class="label">Hồ sơ LLM</span><span class="value">{{ llm_count }}</span></a></article>
+  <article class="card kpi"><a href="/ui/llm"><span class="label">LLM profiles</span><span class="value">{{ llm_count }}</span></a></article>
   {% endif %}
 </div>
 {% if can.view_jobs %}
 <section class="card">
-  <h2 class="panel-title">Công việc gần đây</h2>
+  <h2 class="panel-title">Recent jobs</h2>
   {% if recent_jobs %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Repo</th><th>MR</th><th>SHA</th><th>Trạng thái</th></tr></thead>
+      <thead><tr><th>Repo</th><th>MR</th><th>SHA</th><th>Status</th></tr></thead>
       <tbody>
       {% for job in recent_jobs %}
         <tr>
@@ -44,11 +44,11 @@
   </div>
   {% else %}
   <div class="empty">
-    <strong>Chưa có công việc.</strong>
+    <strong>No jobs yet.</strong>
     {% if can.manage_connections %}
-    Tạo kết nối, dán URL webhook vào GitHub hoặc GitLab, rồi mở một merge request để hub nhận review.
+    Create a connection, paste the webhook URL into GitHub or GitLab, then open a merge request so the hub can review it.
     {% else %}
-    Công việc sẽ hiện khi webhook hoặc tài khoản có quyền chạy review xếp hàng.
+    Jobs appear when a webhook or an account with review permission queues one.
     {% endif %}
   </div>
   {% endif %}

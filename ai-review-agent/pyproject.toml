@@ -22,6 +22,7 @@ celery = ["celery[redis]>=5.4.0"]
 [project.scripts]
 ai-review-agent = "app.main:run"
 ai-review-worker = "app.queue_worker:run"
+ai-review-setup = "app.setup_cli:run"
 
 [tool.uv.sources]
 pr-agent = { path = "..", editable = true }

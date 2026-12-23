@@ -22,19 +22,19 @@
 
 {% macro status_chip(status) %}
   {% set labels = {
-    "queued": "Đang chờ",
-    "running": "Đang chạy",
-    "done": "Hoàn tất",
-    "failed": "Thất bại",
-    "cancelled": "Đã hủy"
+    "queued": "Queued",
+    "running": "Running",
+    "done": "Done",
+    "failed": "Failed",
+    "cancelled": "Cancelled"
   } %}
   <span class="chip chip-{{ status }}">{{ labels.get(status, status) }}</span>
 {% endmacro %}
 
 {% macro enabled_chip(enabled) %}
   {% if enabled %}
-    <span class="chip chip-on">Đang bật</span>
+    <span class="chip chip-on">Enabled</span>
   {% else %}
-    <span class="chip chip-off">Đã tắt</span>
+    <span class="chip chip-off">Disabled</span>
   {% endif %}
 {% endmacro %}

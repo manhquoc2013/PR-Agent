@@ -1,19 +1,19 @@
 {% extends "base.html" %}
 {% from "_ui.html" import enabled_chip %}
-{% block title %}Kết nối{% endblock %}
+{% block title %}Connections{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Kết nối</h1>
-    <p class="lede">Mỗi kết nối gắn một repo GitHub hoặc GitLab. Tắt kết nối sẽ ngừng nhận webhook.</p>
+    <h1>Connections</h1>
+    <p class="lede">Each connection maps to one GitHub or GitLab repository. Disabling a connection stops its webhooks.</p>
   </div>
-  <a class="button button-primary" href="/ui/connections/new">Thêm kết nối</a>
+  <a class="button button-primary" href="/ui/connections/new">Add connection</a>
 </div>
 <section class="card">
   {% if connections %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Repo</th><th>Nhà cung cấp</th><th>Hồ sơ LLM</th><th>Trạng thái</th><th></th></tr></thead>
+      <thead><tr><th>Repo</th><th>Provider</th><th>LLM profile</th><th>Status</th><th></th></tr></thead>
       <tbody>
       {% for item in connections %}
         <tr>
@@ -23,10 +23,10 @@
           <td>{{ enabled_chip(item.enabled)|safe }}</td>
           <td>
             <div class="actions">
-              <a class="button button-secondary" href="/ui/connections/{{ item.id }}">Sửa</a>
+              <a class="button button-secondary" href="/ui/connections/{{ item.id }}">Edit</a>
               <form method="post" action="/ui/connections/{{ item.id }}/toggle">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="button-secondary" type="submit">{{ "Tắt" if item.enabled else "Bật" }}</button>
+                <button class="button-secondary" type="submit">{{ "Disable" if item.enabled else "Enable" }}</button>
               </form>
             </div>
           </td>
@@ -37,8 +37,8 @@
   </div>
   {% else %}
   <div class="empty">
-    <strong>Chưa có kết nối.</strong>
-    Thêm repo đầu tiên để lấy URL webhook.
+    <strong>No connections yet.</strong>
+    Add the first repository to get a webhook URL.
   </div>
   {% endif %}
 </section>

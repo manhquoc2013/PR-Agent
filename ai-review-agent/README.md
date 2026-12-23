@@ -7,15 +7,15 @@ Webhook hub that wraps this repository's PR-Agent. The hub image and local insta
 ```bash
 cd ai-review-agent
 uv sync
-cp .env.example .env
-# set TOKEN_ENC_KEY (Fernet key), ADMIN_TOKEN, and optional LLM fallback keys
-# local Redis: REDIS_URL=redis://127.0.0.1:6379/0
+uv run ai-review-setup --mode local
 uv run ai-review-agent
 ```
 
+`ai-review-setup` creates or fills `.env`. It generates `TOKEN_ENC_KEY`, `ADMIN_TOKEN`, and `SESSION_SECRET` when those keys are missing, writes local paths and `REDIS_URL=redis://127.0.0.1:6379/0`, and checks Redis. If Redis is down it prints how to start Redis and still leaves `.env` in place. Re-running the command fills missing keys and does not replace a value that is already set unless you confirm. Use `--mode docker` before Compose. The hub reads `.env` on startup; a variable already set in the process environment wins.
+
 `ai-review-agent` starts the API and the review worker together. Stopping the API stops the worker. If the worker exits, the API process exits too. Use `uv run ai-review-worker` only when you want a separate worker process.
 
-Open `http://127.0.0.1:8080/setup` to create the first admin user, then sign in at `/login`. An admin creates more accounts on `/ui/users`.
+Open `http://127.0.0.1:8080/setup` to create the first admin user, then sign in at `/login`. After sign-in, open `/ui/setup` to finish LLM, Git connection, webhook, and review settings. Setup skips steps that are already complete and does not delete existing records. An admin creates more accounts on `/ui/users`.
 HTTP login cookies are not marked `Secure`. HTTPS requests, or requests with `X-Forwarded-Proto: https`, set `Secure` and send HSTS.
 
 On this Windows checkout, tests and lint use the hub virtualenv:
@@ -27,15 +27,10 @@ On this Windows checkout, tests and lint use the hub virtualenv:
 
 `/docs`, `/redoc`, and `/openapi.json` stay off unless `HUB_ENABLE_OPENAPI=true`.
 
-Generate a Fernet key:
-
-```bash
-uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-```
-
 ## Docker
 
 ```bash
+uv run ai-review-setup --mode docker
 docker compose up --build
 ```
 
@@ -48,7 +43,7 @@ For Ollama on the Docker host, set the LLM API base to `http://host.docker.inter
 
 ## LLM profiles
 
-On `/ui/llm` choose DeepSeek, OpenAI, OpenAI-compatible, Ollama, OpenRouter, or Anthropic. Enter the API key and optional API base, click **Tải model**, pick a model from the live list, then save.
+On `/ui/llm` choose DeepSeek, OpenAI, OpenAI-compatible, Ollama, OpenRouter, or Anthropic. Enter the API key and optional API base, click **Load models**, pick a model from the live list, then save.
 
 Save fetches the provider list again and rejects the profile when the fetch fails or the chosen model is absent. Leave the API key blank when editing to keep the stored key. Ollama may omit the key. OpenAI-compatible requires a custom API base. Custom bases must be `http` or `https` and must not target metadata addresses.
 
@@ -69,7 +64,7 @@ REST: `POST /admin/llm-profiles/{name}` with `Authorization: Bearer $ADMIN_TOKEN
 
 ## Admin UI
 
-Vietnamese screens: connections, webhook URLs and secret rotation, LLM profiles, jobs (manual MR/PR URL, logs, cancel, retry), settings overlay, accounts, password change. The first visit uses `/setup`; afterwards that path redirects to `/login`.
+English screens: Setup, connections, webhook URLs and secret rotation, LLM profiles, jobs (manual MR/PR URL, logs, cancel, retry), settings overlay, accounts, password change. The first visit uses `/setup`; afterwards that path redirects to `/login`. `/ui/setup` requires `manage_llm`, `manage_connections`, and `manage_settings` together.
 
 Accounts use roles `admin`, `operator`, and `viewer`, plus per-account permission ticks. Admin always has every permission. Operator defaults to `view_jobs` and `run_review`. Viewer defaults to `view_jobs`. Permissions: `view_jobs`, `run_review`, `manage_connections`, `manage_llm`, `manage_settings`, `manage_users`. An admin can change role, override ticks, reset a password (shown once), and lock or unlock an account. At least one enabled admin must remain. A locked account cannot sign in. REST `ADMIN_TOKEN` still has full access.
 

@@ -1,4 +1,4 @@
-"""Vietnamese HTMX admin screens."""
+"""English HTMX admin screens."""
 
 from __future__ import annotations
 
@@ -61,6 +61,7 @@ from app.permissions import (
 from app.queue import cancel_rq_job, enqueue_job
 from app.security import SecretBox, hash_secret, new_connection_id
 from app.settings import CSRF_COOKIE_NAME, EDITABLE_SETTING_KEYS, effective_settings, load_settings
+from app.setup_wizard import SETUP_WEBHOOK_ACK, STEP_CONNECTION, STEP_LLM, can_run_setup, current_setup_step
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
 router = APIRouter()
@@ -177,7 +178,7 @@ async def setup_submit(request: Request):
         return _csrf_page(
             request,
             "setup.html",
-            {"error": "Tên đăng nhập bắt buộc, mật khẩu tối thiểu 12 ký tự và phải khớp."},
+            {"error": "Username is required. Password must be at least 12 characters and match."},
             status_code=400,
         )
     user_id = secrets.token_urlsafe(12)
@@ -207,13 +208,13 @@ async def login_submit(request: Request):
     _check_csrf(request, form, None)
     client_key = request.client.host if request.client else "unknown"
     if not login_allowed(client_key):
-        return _csrf_page(request, "login.html", {"error": "Quá nhiều lần đăng nhập sai."}, status_code=429)
+        return _csrf_page(request, "login.html", {"error": "Too many failed sign-in attempts."}, status_code=429)
     user = db.get_user_by_username(form.get("username", "").strip())
     if user is None or not verify_password(form.get("password", ""), user["password_hash"]):
         record_login_failure(client_key)
-        return _csrf_page(request, "login.html", {"error": "Sai tên đăng nhập hoặc mật khẩu."}, status_code=401)
+        return _csrf_page(request, "login.html", {"error": "Invalid username or password."}, status_code=401)
     if not user_is_enabled(user):
-        return _csrf_page(request, "login.html", {"error": "Tài khoản đã bị khóa."}, status_code=401)
+        return _csrf_page(request, "login.html", {"error": "This account is locked."}, status_code=401)
     clear_login_failures(client_key)
     session_id, csrf = create_login_session(db, user["id"])
     response = RedirectResponse("/ui", status_code=303)
@@ -273,7 +274,7 @@ def connection_new(request: Request):
         request,
         db,
         PERM_MANAGE_CONNECTIONS,
-        {"heading": "Thêm kết nối", "action": "/ui/connections", "connection": None, "error": None},
+        {"heading": "Add connection", "action": "/ui/connections", "connection": None, "error": None},
     )
     if isinstance(context, (RedirectResponse, HTMLResponse)):
         return context
@@ -329,7 +330,7 @@ async def connection_create(request: Request):
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     db.upsert_connection(_connection_from_form(form, None))
-    return RedirectResponse("/ui/connections?flash=Đã lưu kết nối", status_code=303)
+    return RedirectResponse("/ui/connections?flash=Connection saved", status_code=303)
 
 
 @router.get("/ui/connections/{connection_id}")
@@ -343,7 +344,7 @@ def connection_edit(request: Request, connection_id: str):
         db,
         PERM_MANAGE_CONNECTIONS,
         {
-            "heading": "Sửa kết nối",
+            "heading": "Edit connection",
             "action": f"/ui/connections/{connection_id}",
             "connection": connection,
             "error": None,
@@ -369,7 +370,7 @@ async def connection_update(request: Request, connection_id: str):
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     db.upsert_connection(_connection_from_form(form, existing))
-    return RedirectResponse("/ui/connections?flash=Đã cập nhật kết nối", status_code=303)
+    return RedirectResponse("/ui/connections?flash=Connection updated", status_code=303)
 
 
 @router.post("/ui/connections/{connection_id}/toggle")
@@ -387,7 +388,7 @@ async def connection_toggle(request: Request, connection_id: str):
     if connection is None:
         raise HTTPException(status_code=404, detail="Unknown connection")
     db.set_connection_enabled(connection_id, not connection.enabled)
-    return RedirectResponse("/ui/connections?flash=Đã đổi trạng thái", status_code=303)
+    return RedirectResponse("/ui/connections?flash=Connection status updated", status_code=303)
 
 
 def _public_base(request: Request) -> str:
@@ -451,7 +452,7 @@ async def webhook_rotate(request: Request, connection_id: str):
         {
             "user": loaded["user"],
             "csrf_token": loaded["session"]["csrf_token"],
-            "flash": "Đã xoay secret",
+            "flash": "Secret rotated",
             "current_path": request.url.path,
             "can": permission_flags(loaded["user"]),
             "connections": items,
@@ -568,7 +569,7 @@ async def llm_save(request: Request):
         )
     key_enc = _box().encrypt(api_key) if form.get("api_key") or existing is None else existing["api_key_enc"]
     db.upsert_llm_profile(name, key_enc, api_base, stored_model, provider=provider)
-    return RedirectResponse("/ui/llm?flash=Đã lưu hồ sơ LLM", status_code=303)
+    return RedirectResponse("/ui/llm?flash=LLM profile saved", status_code=303)
 
 
 @router.get("/ui/jobs")
@@ -648,9 +649,9 @@ async def job_cancel(request: Request, job_id: str):
     if job is None:
         raise HTTPException(status_code=404, detail="Unknown job")
     db.set_job_status(job_id, "cancelled")
-    db.append_job_log(job_id, "Đã hủy từ giao diện quản trị")
+    db.append_job_log(job_id, "Cancelled from the admin UI")
     cancel_rq_job(job_id, load_settings())
-    return RedirectResponse("/ui/jobs?flash=Đã hủy công việc", status_code=303)
+    return RedirectResponse("/ui/jobs?flash=Job cancelled", status_code=303)
 
 
 @router.post("/ui/jobs/{job_id}/retry")
@@ -678,7 +679,7 @@ async def job_retry(request: Request, job_id: str):
         "queued",
         attempts,
     )
-    db.append_job_log(job_id, "Đã xếp hàng chạy lại")
+    db.append_job_log(job_id, "Queued for retry")
     enqueue_job(
         {
             "job_id": job_id,
@@ -693,7 +694,7 @@ async def job_retry(request: Request, job_id: str):
         },
         load_settings(),
     )
-    return RedirectResponse("/ui/jobs?flash=Đã chạy lại", status_code=303)
+    return RedirectResponse("/ui/jobs?flash=Job retried", status_code=303)
 
 
 @router.get("/ui/settings")
@@ -722,7 +723,7 @@ async def settings_save(request: Request):
             db.set_hub_setting(key, "true" if form.get(key) == "true" else "false")
         elif form.get(key):
             db.set_hub_setting(key, form.get(key, ""))
-    return RedirectResponse("/ui/settings?flash=Đã lưu cài đặt", status_code=303)
+    return RedirectResponse("/ui/settings?flash=Settings saved", status_code=303)
 
 
 @router.get("/ui/password")
@@ -744,15 +745,15 @@ async def password_save(request: Request):
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     user = loaded["user"]
     if not verify_password(form.get("current_password", ""), user["password_hash"]):
-        context = _ui_context(request, db, {"error": "Mật khẩu hiện tại không đúng."})
+        context = _ui_context(request, db, {"error": "Current password is incorrect."})
         return _html(request, "password.html", context, status_code=400)
     password = form.get("password", "")
     if password != form.get("password_confirm", "") or not password_meets_policy(password):
-        context = _ui_context(request, db, {"error": "Mật khẩu mới tối thiểu 12 ký tự và phải khớp."})
+        context = _ui_context(request, db, {"error": "New password must be at least 12 characters and match."})
         return _html(request, "password.html", context, status_code=400)
     db.update_password(user["id"], hash_password(password))
     db.delete_other_sessions(user["id"], loaded["session"]["id"])
-    return RedirectResponse("/ui/password?flash=Đã đổi mật khẩu", status_code=303)
+    return RedirectResponse("/ui/password?flash=Password updated", status_code=303)
 
 
 def _users_payload(db: Database, extra: dict | None = None) -> dict:
@@ -823,7 +824,7 @@ async def users_create(request: Request):
         return _users_page(
             request,
             db,
-            {"error": "Tên đăng nhập không hợp lệ hoặc vai trò không được hỗ trợ.", "selected_role": role},
+            {"error": "Username is invalid or the role is not supported.", "selected_role": role},
             status_code=400,
         )
     password = generate_password()
@@ -832,7 +833,7 @@ async def users_create(request: Request):
         return _users_page(
             request,
             db,
-            {"error": "Tên đăng nhập đã tồn tại.", "selected_role": role},
+            {"error": "That username already exists.", "selected_role": role},
             status_code=400,
         )
     return _users_page(
@@ -868,13 +869,13 @@ async def user_update(request: Request, user_id: str):
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     role = form.get("role") or account.get("role") or ROLE_VIEWER
     if not role_is_valid(role):
-        return _user_form_page(request, db, account, {"error": "Vai trò không được hỗ trợ."}, status_code=400)
+        return _user_form_page(request, db, account, {"error": "That role is not supported."}, status_code=400)
     if _last_enabled_admin(db, account) and role != ROLE_ADMIN:
         return _user_form_page(
             request,
             db,
             account,
-            {"error": "Phải giữ ít nhất một tài khoản quản trị đang mở."},
+            {"error": "At least one enabled admin account must remain."},
             status_code=400,
         )
     posted = [item for item in ALL_PERMISSIONS if item in (form_multi.get("permissions") or [])]
@@ -885,7 +886,7 @@ async def user_update(request: Request, user_id: str):
     else:
         permissions_json = None
     db.update_user_access(user_id, role, permissions_json)
-    return RedirectResponse("/ui/users?flash=Đã cập nhật tài khoản", status_code=303)
+    return RedirectResponse("/ui/users?flash=Account updated", status_code=303)
 
 
 @router.post("/ui/users/{user_id}/reset")
@@ -930,12 +931,12 @@ async def user_lock(request: Request, user_id: str):
         return _users_page(
             request,
             db,
-            {"error": "Không thể khóa tài khoản quản trị cuối cùng."},
+            {"error": "The last enabled admin account cannot be locked."},
             status_code=400,
         )
     db.set_user_enabled(user_id, False)
     db.delete_sessions_for_user(user_id)
-    return RedirectResponse("/ui/users?flash=Đã khóa tài khoản", status_code=303)
+    return RedirectResponse("/ui/users?flash=Account locked", status_code=303)
 
 
 @router.post("/ui/users/{user_id}/unlock")
@@ -953,4 +954,206 @@ async def user_unlock(request: Request, user_id: str):
     if account is None:
         raise HTTPException(status_code=404, detail="Unknown user")
     db.set_user_enabled(user_id, True)
-    return RedirectResponse("/ui/users?flash=Đã mở khóa tài khoản", status_code=303)
+    return RedirectResponse("/ui/users?flash=Account unlocked", status_code=303)
+
+
+def _require_setup(request: Request, loaded: dict):
+    if can_run_setup(loaded["user"]):
+        return None
+    context = {
+        "user": loaded["user"],
+        "csrf_token": loaded["session"]["csrf_token"],
+        "flash": None,
+        "current_path": request.url.path,
+        "can": permission_flags(loaded["user"]),
+    }
+    return _forbidden(request, context)
+
+
+def _setup_payload(request: Request, db: Database, extra: dict | None = None) -> dict:
+    step = current_setup_step(db)
+    overlay = db.get_hub_settings()
+    base = _public_base(request)
+    payload = {
+        "step": step,
+        "llm_done": bool(db.list_llm_profiles()),
+        "connection_done": bool(db.list_connections()),
+        "webhook_done": overlay.get(SETUP_WEBHOOK_ACK) == "true",
+        "settings_done": any(key in overlay for key in EDITABLE_SETTING_KEYS),
+        "providers": sorted(LLM_PROVIDERS),
+        "models": [],
+        "settings": effective_settings(db),
+        "connections": [
+            {
+                "id": item.id,
+                "repo_key": item.repo_key,
+                "provider": item.provider,
+                "webhook_url": f"{base}/webhooks/{item.provider}/{item.id}",
+            }
+            for item in db.list_connections()
+        ],
+        "error": None,
+    }
+    if extra:
+        payload.update(extra)
+    return payload
+
+
+def _setup_page(request: Request, db: Database, extra: dict | None = None, status_code: int = 200):
+    loaded = _require_user(request, db)
+    if loaded is None:
+        target = "/setup" if db.user_count() == 0 else "/login"
+        return RedirectResponse(target, status_code=303)
+    denied = _require_setup(request, loaded)
+    if denied is not None:
+        return denied
+    context = _ui_context(request, db, _setup_payload(request, db, extra))
+    if isinstance(context, RedirectResponse):
+        return context
+    return _html(request, "setup_wizard.html", context, status_code=status_code)
+
+
+def _save_settings_form(db: Database, form: dict[str, str], keep_defaults: bool) -> None:
+    settings = effective_settings(db)
+    bool_keys = {"AUTO_APPROVE_CLEAN_REVIEW", "AUTO_MERGE_CLEAN_REVIEW", "REQUIRE_CI_FOR_AUTO_MERGE"}
+    defaults = {
+        "AUTO_APPROVE_CLEAN_REVIEW": "true" if settings.auto_approve_clean_review else "false",
+        "AUTO_MERGE_CLEAN_REVIEW": "true" if settings.auto_merge_clean_review else "false",
+        "REQUIRE_CI_FOR_AUTO_MERGE": "true" if settings.require_ci_for_auto_merge else "false",
+        "AUTO_MERGE_METHOD": settings.auto_merge_method,
+        "AUTO_MERGE_CI_WAIT_SECONDS": str(settings.auto_merge_ci_wait_seconds),
+        "MAX_IMPACT_CALLERS": str(settings.max_impact_callers),
+        "IMPACT_MAX_CHARS": str(settings.impact_max_chars),
+        "JOB_RETRY_LIMIT": str(settings.job_retry_limit),
+        "PR_AGENT_MODEL": settings.pr_agent_model,
+    }
+    for key in EDITABLE_SETTING_KEYS:
+        if keep_defaults:
+            db.set_hub_setting(key, defaults[key])
+        elif key in bool_keys:
+            db.set_hub_setting(key, "true" if form.get(key) == "true" else "false")
+        elif form.get(key):
+            db.set_hub_setting(key, form.get(key, ""))
+
+
+@router.get("/ui/setup")
+def setup_wizard_page(request: Request):
+    return _setup_page(request, _db())
+
+
+@router.post("/ui/setup/llm/models")
+async def setup_llm_models(request: Request):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    denied = _require_setup(request, loaded)
+    if denied is not None:
+        return denied
+    form = await read_form(request)
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    name = form.get("name", "").strip()
+    existing = db.get_llm_profile(name) if name else None
+    try:
+        fetch_form = {**form, "model": form.get("model") or "pending"}
+        provider, api_key, api_base, _, _ = _llm_form_values(fetch_form, existing)
+        models = list_models(provider, api_key, api_base)
+    except (HTTPException, LlmCatalogError) as exc:
+        detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+        return _setup_page(request, db, {"error": detail}, status_code=400)
+    return _setup_page(
+        request,
+        db,
+        {
+            "models": models,
+            "selected_provider": provider,
+            "selected_name": name or "default",
+            "selected_base": form.get("api_base") or "",
+            "step": STEP_LLM,
+        },
+    )
+
+
+@router.post("/ui/setup/llm")
+async def setup_llm_save(request: Request):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    denied = _require_setup(request, loaded)
+    if denied is not None:
+        return denied
+    form = await read_form(request)
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    name = form.get("name", "").strip()
+    existing = db.get_llm_profile(name) if name else None
+    try:
+        if not name:
+            raise HTTPException(status_code=400, detail="name is required")
+        provider, api_key, api_base, model, _ = _llm_form_values(form, existing)
+        stored_model = require_listed_model(provider, api_key, api_base, model)
+    except (HTTPException, LlmCatalogError) as exc:
+        detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+        return _setup_page(
+            request,
+            db,
+            {
+                "error": detail,
+                "selected_provider": form.get("provider") or "deepseek",
+                "selected_name": name or "default",
+                "selected_base": form.get("api_base") or "",
+                "step": STEP_LLM,
+            },
+            status_code=400,
+        )
+    key_enc = _box().encrypt(api_key) if form.get("api_key") or existing is None else existing["api_key_enc"]
+    db.upsert_llm_profile(name, key_enc, api_base, stored_model, provider=provider)
+    return RedirectResponse("/ui/setup?flash=LLM profile saved", status_code=303)
+
+
+@router.post("/ui/setup/connection")
+async def setup_connection_save(request: Request):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    denied = _require_setup(request, loaded)
+    if denied is not None:
+        return denied
+    form = await read_form(request)
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    try:
+        db.upsert_connection(_connection_from_form(form, None))
+    except HTTPException as exc:
+        return _setup_page(request, db, {"error": str(exc.detail), "step": STEP_CONNECTION}, status_code=400)
+    return RedirectResponse("/ui/setup?flash=Connection saved", status_code=303)
+
+
+@router.post("/ui/setup/webhook")
+async def setup_webhook_ack(request: Request):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    denied = _require_setup(request, loaded)
+    if denied is not None:
+        return denied
+    form = await read_form(request)
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    db.set_hub_setting(SETUP_WEBHOOK_ACK, "true")
+    return RedirectResponse("/ui/setup?flash=Webhook URLs confirmed", status_code=303)
+
+
+@router.post("/ui/setup/settings")
+async def setup_settings_save(request: Request):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    denied = _require_setup(request, loaded)
+    if denied is not None:
+        return denied
+    form = await read_form(request)
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    _save_settings_form(db, form, keep_defaults=form.get("keep_defaults") == "1")
+    return RedirectResponse("/ui/setup?flash=Settings saved", status_code=303)

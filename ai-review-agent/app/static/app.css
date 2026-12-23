@@ -383,6 +383,19 @@ fieldset {
 }
 legend { padding: 0 var(--space-2); font-weight: 600; }
 
+.setup-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0 0 var(--space-5);
+  list-style: none;
+  color: var(--color-muted-foreground);
+}
+.setup-steps li { min-height: 44px; display: flex; align-items: center; }
+.setup-steps .is-current { color: var(--color-foreground); font-weight: 600; }
+.setup-steps .is-done { color: var(--color-accent); }
+
 @media (max-width: 1024px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

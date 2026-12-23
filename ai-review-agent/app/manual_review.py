@@ -51,26 +51,26 @@ class ReviewSnapshot:
 def parse_review_url(raw_url: str) -> ParsedReviewUrl:
     raw = (raw_url or "").strip()
     if not raw or len(raw) > MAX_REVIEW_URL_LENGTH:
-        raise ManualReviewError("Link MR/PR không hợp lệ.")
+        raise ManualReviewError("The MR/PR URL is invalid.")
     try:
         checked = require_http_url(raw, resolve_dns=False)
     except GuardError as exc:
-        raise ManualReviewError("Link MR/PR không hợp lệ.") from exc
+        raise ManualReviewError("The MR/PR URL is invalid.") from exc
     parsed = urlsplit(checked)
     host = canonical_host(checked)
     parts = [segment for segment in parsed.path.split("/") if segment]
     github = _parse_github_parts(parts)
     gitlab = _parse_gitlab_parts(parts)
     if github and gitlab:
-        raise ManualReviewError("Link MR/PR không hợp lệ.")
+        raise ManualReviewError("The MR/PR URL is invalid.")
     chosen = github or gitlab
     if chosen is None:
-        raise ManualReviewError("Chỉ nhận link web GitHub /pull/N hoặc GitLab /merge_requests/N.")
+        raise ManualReviewError("Use a GitHub /pull/N or GitLab /merge_requests/N web URL.")
     provider, repo_key, mr_iid = chosen
     try:
         repo_key = require_repo_key(repo_key)
     except GuardError as exc:
-        raise ManualReviewError("Link MR/PR không hợp lệ.") from exc
+        raise ManualReviewError("The MR/PR URL is invalid.") from exc
     canonical = f"{parsed.scheme}://{parsed.netloc}{parsed.path}".rstrip("/")
     return ParsedReviewUrl(provider=provider, repo_key=repo_key, mr_iid=mr_iid, host=host, url=canonical)
 
@@ -123,9 +123,9 @@ def match_connection(db: Database, parsed: ParsedReviewUrl) -> Connection:
             continue
         matches.append(connection)
     if not matches:
-        raise ManualReviewError("Không có kết nối đang bật khớp host và repo của link này.", status_code=404)
+        raise ManualReviewError("No enabled connection matches this URL host and repository.", status_code=404)
     if len(matches) > 1:
-        raise ManualReviewError("Có nhiều kết nối khớp link này. Giữ đúng một kết nối đang bật.", status_code=409)
+        raise ManualReviewError("More than one connection matches this URL. Keep exactly one enabled.", status_code=409)
     return matches[0]
 
 
@@ -147,9 +147,9 @@ def _lookup_json(url: str, headers: dict[str, str]) -> dict[str, Any]:
         response.raise_for_status()
         payload = response.json()
     except (GuardError, httpx.HTTPError, ValueError) as exc:
-        raise ManualReviewError("Không lấy được thông tin MR/PR từ Git provider.", status_code=502) from exc
+        raise ManualReviewError("Could not load the MR/PR from the Git provider.", status_code=502) from exc
     if not isinstance(payload, dict):
-        raise ManualReviewError("Không lấy được thông tin MR/PR từ Git provider.", status_code=502)
+        raise ManualReviewError("Could not load the MR/PR from the Git provider.", status_code=502)
     return payload
 
 
@@ -158,7 +158,7 @@ def _fetch_gitlab(parsed: ParsedReviewUrl, connection: Connection, git_token: st
     url = f"{connection.base_url.rstrip('/')}/api/v4/projects/{project}/merge_requests/{parsed.mr_iid}"
     payload = _lookup_json(url, {"PRIVATE-TOKEN": git_token})
     if str(payload.get("state") or "") != "opened":
-        raise ManualReviewError("Chỉ review MR/PR đang mở.", status_code=409)
+        raise ManualReviewError("Only open merge requests and pull requests can be reviewed.", status_code=409)
     diff_refs = payload.get("diff_refs") if isinstance(payload.get("diff_refs"), dict) else {}
     head = str(diff_refs.get("head_sha") or payload.get("sha") or "")
     base = str(diff_refs.get("base_sha") or head)
@@ -176,7 +176,7 @@ def _fetch_github(parsed: ParsedReviewUrl, connection: Connection, git_token: st
     )
     merged = bool(payload.get("merged"))
     if str(payload.get("state") or "") != "open" or merged:
-        raise ManualReviewError("Chỉ review MR/PR đang mở.", status_code=409)
+        raise ManualReviewError("Only open merge requests and pull requests can be reviewed.", status_code=409)
     head_obj = payload.get("head") if isinstance(payload.get("head"), dict) else {}
     base_obj = payload.get("base") if isinstance(payload.get("base"), dict) else {}
     head = str(head_obj.get("sha") or "")
@@ -193,7 +193,7 @@ def _checked_snapshot(head: str, base: str, pr_url: str, base_url: str) -> Revie
         if canonical_host(pr_url) != canonical_host(base_url):
             raise GuardError("URL host does not match the connection")
     except GuardError as exc:
-        raise ManualReviewError("Không lấy được SHA hoặc URL MR/PR hợp lệ.", status_code=502) from exc
+        raise ManualReviewError("Could not read a valid MR/PR SHA or URL.", status_code=502) from exc
     return ReviewSnapshot(head_sha=head_sha, base_sha=base_sha, pr_url=pr_url)
 
 
@@ -209,9 +209,9 @@ def submit_review_url(raw_url: str, db: Database) -> dict[str, str]:
     current = store.get(key) or {}
     existing = db.get_job(job_id)
     if current.get("status") in ACTIVE_JOB_STATUSES or (existing and existing["status"] in ACTIVE_JOB_STATUSES):
-        raise ManualReviewError("Review cho SHA này đang chờ hoặc đang chạy.", status_code=409)
+        raise ManualReviewError("A review for this SHA is already queued or running.", status_code=409)
     if db.find_active_job(parsed.provider, connection.repo_key, parsed.mr_iid, snapshot.head_sha):
-        raise ManualReviewError("Review cho SHA này đang chờ hoặc đang chạy.", status_code=409)
+        raise ManualReviewError("A review for this SHA is already queued or running.", status_code=409)
     attempts = int(existing["attempts"]) + 1 if existing else 0
     db.upsert_job(
         job_id,
@@ -223,7 +223,7 @@ def submit_review_url(raw_url: str, db: Database) -> dict[str, str]:
         "queued",
         attempts,
     )
-    db.append_job_log(job_id, f"Review thủ công {connection.repo_key}#{parsed.mr_iid}")
+    db.append_job_log(job_id, f"Manual review {connection.repo_key}#{parsed.mr_iid}")
     store.set_status(key, "queued", {"job_id": job_id})
     enqueue_job(
         {

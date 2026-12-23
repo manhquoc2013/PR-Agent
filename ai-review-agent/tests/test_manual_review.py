@@ -95,14 +95,14 @@ def test_match_requires_exactly_one_enabled_connection(hub_env):
     assert matched.id == "conn-1"
 
     db.upsert_connection(_connection(connection_id="conn-2"))
-    with pytest.raises(ManualReviewError, match="nhiều kết nối"):
+    with pytest.raises(ManualReviewError, match="More than one connection"):
         match_connection(db, parsed)
 
     db.upsert_connection(_connection(connection_id="conn-2", enabled=False))
     assert match_connection(db, parsed).id == "conn-1"
 
     missing = parse_review_url("https://git.etc.vn/other/app/-/merge_requests/12")
-    with pytest.raises(ManualReviewError, match="kết nối"):
+    with pytest.raises(ManualReviewError, match="No enabled connection"):
         match_connection(db, missing)
 
 
@@ -155,7 +155,7 @@ def test_fetch_rejects_closed_gitlab_and_merged_github(monkeypatch, hub_env):
 
     monkeypatch.setattr(manual_review.httpx, "get", closed_gitlab)
     parsed = manual_review.parse_review_url("https://git.etc.vn/group/app/-/merge_requests/12")
-    with pytest.raises(manual_review.ManualReviewError, match="đang mở"):
+    with pytest.raises(manual_review.ManualReviewError, match="Only open"):
         manual_review.fetch_open_review(parsed, _connection(), "token")
 
     def merged_github(url, headers=None, timeout=None, follow_redirects=None):
@@ -166,7 +166,7 @@ def test_fetch_rejects_closed_gitlab_and_merged_github(monkeypatch, hub_env):
     monkeypatch.setattr(manual_review.httpx, "get", merged_github)
     github = manual_review.parse_review_url("https://github.com/acme/app/pull/4")
     connection = _connection(provider="github", repo_key="acme/app", base_url="https://github.com")
-    with pytest.raises(manual_review.ManualReviewError, match="đang mở"):
+    with pytest.raises(manual_review.ManualReviewError, match="Only open"):
         manual_review.fetch_open_review(github, connection, "token")
 
 
@@ -214,7 +214,7 @@ def test_enqueue_force_reruns_done_sha_and_rejects_running(hub_env, fake_redis, 
 
     db.set_job_status(job_id, "running")
     store.set_status(idempotency_key("gitlab", "group/app", 12, HEAD_SHA), "running", {"job_id": job_id})
-    with pytest.raises(manual_review.ManualReviewError, match="đang chạy"):
+    with pytest.raises(manual_review.ManualReviewError, match="queued or running"):
         manual_review.submit_review_url("https://git.etc.vn/group/app/-/merge_requests/12", db)
 
 

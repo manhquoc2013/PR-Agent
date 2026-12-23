@@ -68,7 +68,7 @@ def process_review_job(payload: dict) -> None:
             store.set_status(key, "cancelled")
             return
         db.set_job_status(job_id, "running")
-        db.append_job_log(job_id, "Bắt đầu xử lý công việc")
+        db.append_job_log(job_id, "Started processing job")
         store.set_status(key, "running", {"job_id": job_id})
         connection = db.get_connection(payload["connection_id"])
         if connection is None or not connection.enabled:
@@ -185,12 +185,12 @@ def process_review_job(payload: dict) -> None:
                 settings=settings,
             )
         db.set_job_status(job_id, "done")
-        db.append_job_log(job_id, "Hoàn tất review")
+        db.append_job_log(job_id, "Review completed")
         store.set_status(key, "done", {"job_id": job_id})
         db.bump_metric(connection.llm_profile, True)
     except Exception:
         LOGGER.exception("Review job %s failed", job_id)
-        db.append_job_log(job_id, "Công việc thất bại", level="error")
+        db.append_job_log(job_id, "Job failed", level="error")
         attempts = int(payload.get("attempts") or 0) + 1
         if attempts < settings.job_retry_limit:
             payload = {**payload, "attempts": attempts}

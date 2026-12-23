@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Webhook{% endblock %}
+{% block title %}Webhooks{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Webhook</h1>
-    <p class="lede">Dán URL dưới đây vào GitHub hoặc GitLab. Secret chỉ hiện một lần khi tạo hoặc xoay.</p>
+    <h1>Webhooks</h1>
+    <p class="lede">Paste the URL below into GitHub or GitLab. The secret is shown once, when it is created or rotated.</p>
   </div>
 </div>
 {% if revealed_secret %}
-<p class="flash" role="status">Secret mới: <code id="revealed-secret">{{ revealed_secret }}</code>
-  <button class="button button-secondary" type="button" data-copy="#revealed-secret">Sao chép secret</button>
+<p class="flash" role="status">New secret: <code id="revealed-secret">{{ revealed_secret }}</code>
+  <button class="button button-secondary" type="button" data-copy="#revealed-secret">Copy secret</button>
 </p>
 {% endif %}
 {% if connections %}
@@ -20,24 +20,24 @@
     <p class="meta">{{ item.provider }}</p>
     <div class="copy-row">
       <code id="webhook-url-{{ item.id }}">{{ item.webhook_url }}</code>
-      <button class="button button-secondary" type="button" data-copy="#webhook-url-{{ item.id }}">Sao chép URL</button>
+      <button class="button button-secondary" type="button" data-copy="#webhook-url-{{ item.id }}">Copy URL</button>
     </div>
     <form class="form-grid webhook-rotate" method="post" action="/ui/webhooks/{{ item.id }}/rotate">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="field">
-        <label for="secret-{{ item.id }}">Secret mới</label>
+        <label for="secret-{{ item.id }}">New secret</label>
         <input id="secret-{{ item.id }}" name="webhook_secret" type="password" required autocomplete="new-password">
       </div>
-      <button class="button-primary" type="submit">Xoay secret</button>
+      <button class="button-primary" type="submit">Rotate secret</button>
     </form>
   </article>
   {% endfor %}
 </div>
 {% else %}
 <section class="card empty">
-  <strong>Chưa có kết nối.</strong>
-  Thêm kết nối trước khi cấu hình webhook.
-  <p><a class="button button-primary" href="/ui/connections/new">Thêm kết nối</a></p>
+  <strong>No connections yet.</strong>
+  Add a connection before configuring webhooks.
+  <p><a class="button button-primary" href="/ui/connections/new">Add connection</a></p>
 </section>
 {% endif %}
 {% endblock %}

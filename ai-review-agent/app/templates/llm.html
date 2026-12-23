@@ -3,8 +3,8 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Hồ sơ LLM</h1>
-    <p class="lede">Chọn nhà cung cấp, tải danh sách model, rồi lưu. Hồ sơ trên UI được dùng trước biến môi trường.</p>
+    <h1>LLM profiles</h1>
+    <p class="lede">Choose a provider, load the model list, then save. A UI profile is used before environment keys.</p>
   </div>
 </div>
 {% if error %}<p class="flash" role="alert">{{ error }}</p>{% endif %}
@@ -12,7 +12,7 @@
   {% if profiles %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Tên</th><th>Nhà cung cấp</th><th>Model</th><th>API base</th></tr></thead>
+      <thead><tr><th>Name</th><th>Provider</th><th>Model</th><th>API base</th></tr></thead>
       <tbody>
       {% for item in profiles %}
         <tr>
@@ -27,20 +27,20 @@
   </div>
   {% else %}
   <div class="empty">
-    <strong>Chưa có hồ sơ.</strong>
-    Hub sẽ dùng khóa trong biến môi trường cho đến khi bạn lưu hồ sơ đầu tiên.
+    <strong>No profiles yet.</strong>
+    The hub uses environment keys until you save the first profile.
   </div>
   {% endif %}
 </section>
 <form class="card form-card form-grid" method="post" action="/ui/llm">
-  <h2 class="panel-title">Thêm hoặc cập nhật</h2>
+  <h2 class="panel-title">Add or update</h2>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="field">
-    <label for="llm-name">Tên</label>
+    <label for="llm-name">Name</label>
     <input id="llm-name" name="name" type="text" required value="{{ selected_name or 'default' }}">
   </div>
   <div class="field">
-    <label for="llm-provider">Nhà cung cấp</label>
+    <label for="llm-provider">Provider</label>
     <select id="llm-provider" name="provider" required>
       {% for item in providers %}
       <option value="{{ item }}" {% if item == (selected_provider or "deepseek") %}selected{% endif %}>{{ item }}</option>
@@ -50,12 +50,12 @@
   <div class="field">
     <label for="llm-key">API key</label>
     <input id="llm-key" name="api_key" type="password" autocomplete="new-password">
-    <p class="hint">Để trống khi sửa nếu giữ key đã lưu. Ollama có thể bỏ trống.</p>
+    <p class="hint">Leave blank when editing to keep the stored key. Ollama may omit the key.</p>
   </div>
   <div class="field">
     <label for="llm-base">API base</label>
     <input id="llm-base" name="api_base" type="url" value="{{ selected_base or '' }}">
-    <p class="hint">Để trống để dùng endpoint mặc định. OpenAI-compatible bắt buộc nhập base.</p>
+    <p class="hint">Leave blank to use the default endpoint. OpenAI-compatible requires a custom base.</p>
   </div>
   <div class="field">
     <label for="llm-model">Model</label>
@@ -67,12 +67,12 @@
     </select>
     {% else %}
     <input id="llm-model" name="model" type="text">
-    <p class="hint">Bấm Tải model trước khi lưu. Hub sẽ gọi lại nhà cung cấp lúc lưu.</p>
+    <p class="hint">Load models before saving. The hub contacts the provider again on save.</p>
     {% endif %}
   </div>
   <div class="actions">
-    <button class="button-secondary" type="submit" formaction="/ui/llm/models" formnovalidate>Tải model</button>
-    <button class="button-primary" type="submit">Lưu hồ sơ</button>
+    <button class="button-secondary" type="submit" formaction="/ui/llm/models" formnovalidate>Load models</button>
+    <button class="button-primary" type="submit">Save profile</button>
   </div>
 </form>
 {% endblock %}

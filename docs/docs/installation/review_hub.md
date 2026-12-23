@@ -12,15 +12,15 @@ GitHub and GitLab webhooks hit the wrapper, which verifies the connection secret
 ```bash
 cd ai-review-agent
 uv sync
-cp .env.example .env
+uv run ai-review-setup --mode local
 uv run ai-review-agent
 ```
 
-Set `TOKEN_ENC_KEY` to a Fernet key and `ADMIN_TOKEN` before exposing the hub. A local Redis without a password can use `REDIS_URL=redis://127.0.0.1:6379/0`.
+`ai-review-setup` writes `.env`, generates missing secrets, and checks Redis. If Redis is down it prints start-up guidance and does not install Redis. A local Redis without a password uses `REDIS_URL=redis://127.0.0.1:6379/0`. Re-running the command fills missing keys and asks before replacing a value that is already set.
 
 `ai-review-agent` starts the API and the review worker together. Stopping the API stops the worker. If the worker exits, the API process exits so the service can restart. `ai-review-worker` remains available when you want a split worker.
 
-Open `/setup` on first boot. `/docs` is disabled unless `HUB_ENABLE_OPENAPI=true`. Session cookies set `Secure` on HTTPS or when `X-Forwarded-Proto` is `https`.
+Open `/setup` on first boot to create the admin account. Then open `/ui/setup` to finish LLM, connection, webhook, and review settings. `/ui/setup` requires `manage_llm`, `manage_connections`, and `manage_settings`. `/docs` is disabled unless `HUB_ENABLE_OPENAPI=true`. Session cookies set `Secure` on HTTPS or when `X-Forwarded-Proto` is `https`.
 
 Hub tests on this checkout:
 
@@ -34,7 +34,7 @@ cd ai-review-agent
 
 ```bash
 cd ai-review-agent
-cp .env.example .env
+uv run ai-review-setup --mode docker
 docker compose up --build
 ```
 
@@ -61,8 +61,9 @@ REST `POST /admin/llm-profiles/{name}` accepts `provider`, `api_key`, `api_base`
 
 ## Admin UI
 
-After setup, `/setup` redirects to `/login`. The Vietnamese UI covers:
+After setup, `/setup` redirects to `/login`. The English UI covers:
 
+- Setup: guided LLM, Git connection, webhook URLs, and review settings; completed steps are skipped
 - Connections: create, edit, enable or disable (no delete)
 - Webhooks: copy the receive URL and rotate the secret
 - LLM profiles: choose a provider, fetch models, then save

@@ -1,45 +1,45 @@
 {% extends "base.html" %}
-{% block title %}Tài khoản{% endblock %}
+{% block title %}Accounts{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Tài khoản</h1>
-    <p class="lede">Tạo tài khoản, gán vai trò và quyền, đặt lại mật khẩu hoặc khóa đăng nhập.</p>
+    <h1>Accounts</h1>
+    <p class="lede">Create accounts, assign roles and permissions, reset passwords, or lock sign-in.</p>
   </div>
 </div>
 {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
 {% if generated_password %}
 <section class="card stack-gap" data-generated-password="{{ generated_password }}">
-  <h2 class="panel-title">Mật khẩu mới</h2>
-  <p>Tài khoản <strong>{{ generated_username }}</strong> nhận mật khẩu này đúng một lần. Hãy sao chép ngay.</p>
+  <h2 class="panel-title">New password</h2>
+  <p>Account <strong>{{ generated_username }}</strong> receives this password once. Copy it now.</p>
   <p><code>{{ generated_password }}</code></p>
 </section>
 {% endif %}
 <section class="card form-card stack-gap">
-  <h2 class="panel-title">Tạo tài khoản</h2>
+  <h2 class="panel-title">Create account</h2>
   <form class="form-grid" method="post" action="/ui/users">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="field">
-      <label for="username">Tên đăng nhập</label>
+      <label for="username">Username</label>
       <input id="username" name="username" type="text" required maxlength="64" autocomplete="off">
     </div>
     <div class="field">
-      <label for="role">Vai trò</label>
+      <label for="role">Role</label>
       <select id="role" name="role">
         {% for role_id, label in role_labels.items() %}
         <option value="{{ role_id }}" {% if role_id == selected_role %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
-      <p class="hint">Xem mặc định: xem công việc. Vận hành: xem công việc và chạy review. Quản trị luôn có mọi quyền.</p>
+      <p class="hint">Viewer: view jobs. Operator: view jobs and run reviews. Admin always has every permission.</p>
     </div>
-    <button class="button-primary" type="submit">Tạo tài khoản</button>
+    <button class="button-primary" type="submit">Create account</button>
   </form>
 </section>
 <section class="card">
   {% if users %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Quyền</th><th>Trạng thái</th><th></th></tr></thead>
+      <thead><tr><th>Username</th><th>Role</th><th>Permissions</th><th>Status</th><th></th></tr></thead>
       <tbody>
       {% for item in users %}
         <tr>
@@ -52,27 +52,27 @@
           </td>
           <td>
             {% if item.enabled %}
-              <span class="chip chip-on">Đang mở</span>
+              <span class="chip chip-on">Enabled</span>
             {% else %}
-              <span class="chip chip-off">Đã khóa</span>
+              <span class="chip chip-off">Locked</span>
             {% endif %}
           </td>
           <td>
             <div class="actions">
-              <a class="button button-secondary" href="/ui/users/{{ item.id }}">Sửa</a>
+              <a class="button button-secondary" href="/ui/users/{{ item.id }}">Edit</a>
               <form method="post" action="/ui/users/{{ item.id }}/reset">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="button-secondary" type="submit">Đặt lại mật khẩu</button>
+                <button class="button-secondary" type="submit">Reset password</button>
               </form>
               {% if item.enabled %}
               <form method="post" action="/ui/users/{{ item.id }}/lock">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="button-danger" type="submit">Khóa</button>
+                <button class="button-danger" type="submit">Lock</button>
               </form>
               {% else %}
               <form method="post" action="/ui/users/{{ item.id }}/unlock">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="button-secondary" type="submit">Mở khóa</button>
+                <button class="button-secondary" type="submit">Unlock</button>
               </form>
               {% endif %}
             </div>
@@ -84,8 +84,8 @@
   </div>
   {% else %}
   <div class="empty">
-    <strong>Chưa có tài khoản.</strong>
-    Tạo người dùng đầu tiên sau khi thiết lập.
+    <strong>No accounts yet.</strong>
+    Create the first user after setup.
   </div>
   {% endif %}
 </section>

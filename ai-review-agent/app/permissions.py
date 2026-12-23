@@ -37,18 +37,18 @@ ROLE_DEFAULTS: dict[str, tuple[str, ...]] = {
 }
 
 ROLE_LABELS = {
-    ROLE_ADMIN: "Quản trị",
-    ROLE_OPERATOR: "Vận hành",
-    ROLE_VIEWER: "Chỉ xem",
+    ROLE_ADMIN: "Admin",
+    ROLE_OPERATOR: "Operator",
+    ROLE_VIEWER: "Viewer",
 }
 
 PERMISSION_LABELS = {
-    PERM_VIEW_JOBS: "Xem công việc",
-    PERM_RUN_REVIEW: "Chạy review",
-    PERM_MANAGE_CONNECTIONS: "Quản lý kết nối và webhook",
-    PERM_MANAGE_LLM: "Quản lý hồ sơ LLM",
-    PERM_MANAGE_SETTINGS: "Quản lý cài đặt",
-    PERM_MANAGE_USERS: "Quản lý tài khoản",
+    PERM_VIEW_JOBS: "View jobs",
+    PERM_RUN_REVIEW: "Run reviews",
+    PERM_MANAGE_CONNECTIONS: "Manage connections and webhooks",
+    PERM_MANAGE_LLM: "Manage LLM profiles",
+    PERM_MANAGE_SETTINGS: "Manage settings",
+    PERM_MANAGE_USERS: "Manage accounts",
 }
 
 USERNAME_MAX_LENGTH = 64

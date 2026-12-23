@@ -1,7 +1,7 @@
-# Learnings: hub accounts and permissions
+# Learnings: hub English setup
 
-- Existing `users` rows migrate to enabled admins; `/setup` still creates the first admin.
-- `read_form` keeps only the last repeated field, so permission ticks must be read with `read_form_multi`.
-- Admin role ignores stored overrides. Empty ticks on a non-admin role restore that role's defaults.
-- Generated passwords are returned only in the create/reset HTML response and are never stored in plaintext.
-- Locking deletes sessions and `load_session` also rejects a disabled user if a session row remains.
+- `ai-review-setup` fills `.env` and never replaces a non-empty value unless the operator confirms. Existing comments stay in place.
+- `load_settings()` reads missing keys from `ai-review-agent/.env`. Process environment still wins.
+- Setup at `/ui/setup` requires `manage_llm`, `manage_connections`, and `manage_settings`. Completed steps are skipped.
+- Keep defaults writes the current effective settings into the SQLite overlay.
+- A Docker-oriented `.env` uses host `redis`. Local `uv` runs need `--mode local` or Compose.

@@ -1,25 +1,25 @@
 {% extends "base.html" %}
-{% block title %}Sửa tài khoản{% endblock %}
+{% block title %}Edit account{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Sửa tài khoản</h1>
+    <h1>Edit account</h1>
     <p class="lede">{{ account.username }}</p>
   </div>
-  <a class="button button-secondary" href="/ui/users">Quay lại</a>
+  <a class="button button-secondary" href="/ui/users">Back</a>
 </div>
 {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
 {% if generated_password %}
 <section class="card stack-gap" data-generated-password="{{ generated_password }}">
-  <h2 class="panel-title">Mật khẩu mới</h2>
-  <p>Hãy sao chép mật khẩu này ngay. Hệ thống không hiện lại.</p>
+  <h2 class="panel-title">New password</h2>
+  <p>Copy this password now. It will not be shown again.</p>
   <p><code>{{ generated_password }}</code></p>
 </section>
 {% endif %}
 <form class="card form-card form-grid" method="post" action="/ui/users/{{ account.id }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="field">
-    <label for="role">Vai trò</label>
+    <label for="role">Role</label>
     <select id="role" name="role" {% if lock_admin %}disabled{% endif %}>
       {% for role_id, label in role_labels.items() %}
       <option value="{{ role_id }}" {% if role_id == account.role %}selected{% endif %}>{{ label }}</option>
@@ -27,11 +27,11 @@
     </select>
     {% if lock_admin %}
     <input type="hidden" name="role" value="admin">
-    <p class="hint">Không thể hạ quyền quản trị cuối cùng đang mở.</p>
+    <p class="hint">The last enabled admin cannot be demoted.</p>
     {% endif %}
   </div>
   <fieldset>
-    <legend>Quyền truy cập</legend>
+    <legend>Access</legend>
     {% for perm, label in permission_labels.items() %}
     <label class="check">
       <input type="checkbox" name="permissions" value="{{ perm }}"
@@ -41,11 +41,11 @@
     </label>
     {% endfor %}
     {% if account.role == "admin" %}
-    <p class="hint">Vai trò quản trị luôn có mọi quyền. Tích chọn riêng áp dụng khi đổi sang vai trò khác.</p>
+    <p class="hint">The admin role always has every permission. Individual ticks apply after changing to another role.</p>
     {% else %}
-    <p class="hint">Để trống mọi ô sẽ dùng quyền mặc định của vai trò.</p>
+    <p class="hint">Leave every box empty to use the role defaults.</p>
     {% endif %}
   </fieldset>
-  <button class="button-primary" type="submit">Lưu</button>
+  <button class="button-primary" type="submit">Save</button>
 </form>
 {% endblock %}

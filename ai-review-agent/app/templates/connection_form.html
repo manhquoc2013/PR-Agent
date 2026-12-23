@@ -4,15 +4,15 @@
 <div class="page-head">
   <div>
     <h1>{{ heading }}</h1>
-    <p class="lede">{% if connection %}Secret và token được mã hóa khi lưu. Để trống nếu giữ nguyên giá trị cũ.{% else %}Secret và token được mã hóa khi lưu.{% endif %}</p>
+    <p class="lede">{% if connection %}Secrets and tokens are encrypted at rest. Leave a field blank to keep the stored value.{% else %}Secrets and tokens are encrypted at rest.{% endif %}</p>
   </div>
-  <a class="button button-secondary" href="/ui/connections">Quay lại</a>
+  <a class="button button-secondary" href="/ui/connections">Back</a>
 </div>
 {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
 <form class="card form-card form-grid" method="post" action="{{ action }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="field">
-    <label for="provider">Nhà cung cấp</label>
+    <label for="provider">Provider</label>
     <select id="provider" name="provider">
       <option value="github" {% if connection and connection.provider == "github" %}selected{% endif %}>GitHub</option>
       <option value="gitlab" {% if connection and connection.provider == "gitlab" %}selected{% endif %}>GitLab</option>
@@ -29,29 +29,29 @@
   <div class="field">
     <label for="webhook_secret">Webhook secret</label>
     <input id="webhook_secret" name="webhook_secret" type="password" {% if not connection %}required{% endif %} autocomplete="new-password">
-    <p class="hint">{{ "Để trống nếu giữ nguyên." if connection else "Dùng cùng secret khi cấu hình webhook trên GitHub hoặc GitLab." }}</p>
+    <p class="hint">{{ "Leave blank to keep the stored secret." if connection else "Use the same secret when you configure the GitHub or GitLab webhook." }}</p>
   </div>
   <div class="field">
     <label for="git_token">Git token</label>
     <input id="git_token" name="git_token" type="password" {% if not connection %}required{% endif %} autocomplete="new-password">
-    <p class="hint">{{ "Để trống nếu giữ nguyên." if connection else "Token dùng để clone repo và đăng comment review." }}</p>
+    <p class="hint">{{ "Leave blank to keep the stored token." if connection else "Used to clone the repository and post review comments." }}</p>
   </div>
   <div class="field">
-    <label for="llm_profile">Hồ sơ LLM</label>
+    <label for="llm_profile">LLM profile</label>
     <input id="llm_profile" name="llm_profile" type="text" value="{{ connection.llm_profile if connection else "default" }}">
   </div>
   <div class="field">
-    <label for="triggers">Trigger</label>
+    <label for="triggers">Triggers</label>
     <input id="triggers" name="triggers" type="text" value="{{ connection.triggers|join(", ") if connection else "open, push" }}">
-    <p class="hint">Phân tách bằng dấu phẩy, ví dụ: open, push, note_cmd:/ai-review.</p>
+    <p class="hint">Comma-separated, for example: open, push, note_cmd:/ai-review.</p>
   </div>
   <div class="field">
-    <label for="max_impact_callers">Số caller tối đa</label>
+    <label for="max_impact_callers">Max callers</label>
     <input id="max_impact_callers" name="max_impact_callers" type="number" value="{{ connection.max_impact_callers if connection else 15 }}">
   </div>
-  <label class="check"><input type="checkbox" name="enabled" value="1" {% if not connection or connection.enabled %}checked{% endif %}><span>Đang bật</span></label>
+  <label class="check"><input type="checkbox" name="enabled" value="1" {% if not connection or connection.enabled %}checked{% endif %}><span>Enabled</span></label>
   <div class="actions">
-    <button class="button-primary" type="submit">Lưu</button>
+    <button class="button-primary" type="submit">Save</button>
   </div>
 </form>
 {% endblock %}

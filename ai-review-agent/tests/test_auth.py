@@ -30,7 +30,7 @@ def test_setup_creates_user_then_locks(hub_env, fake_redis, monkeypatch):
     client = _client(hub_env, fake_redis, monkeypatch)
     first = client.get("/setup")
     assert first.status_code == 200
-    assert "Thiết lập" in first.text
+    assert "Create the admin account" in first.text
     created = _setup(client)
     assert created.status_code in {302, 303}
     locked = client.get("/setup", follow_redirects=False)
@@ -68,10 +68,10 @@ def test_login_required_for_admin_ui(hub_env, fake_redis, monkeypatch):
     assert ok.status_code in {302, 303}
     home = client.get("/ui")
     assert home.status_code == 200
-    assert "Kết nối" in home.text
+    assert "Connections" in home.text
     settings = client.get("/ui/settings")
     assert 'class="check"' in settings.text
-    assert "Tự approve khi review sạch" in settings.text
+    assert "Approve when the review is clean" in settings.text
 
 
 def test_csrf_rejects_ui_post_without_token(hub_env, fake_redis, monkeypatch):
@@ -106,12 +106,12 @@ def test_ui_screens_render_after_login(hub_env, fake_redis, monkeypatch):
     client = _client(hub_env, fake_redis, monkeypatch)
     _setup(client)
     for path, needle in (
-        ("/ui/connections", "Kết nối"),
-        ("/ui/webhooks", "Webhook"),
+        ("/ui/connections", "Connections"),
+        ("/ui/webhooks", "Webhooks"),
         ("/ui/llm", "LLM"),
-        ("/ui/jobs", "Công việc"),
-        ("/ui/settings", "Cài đặt"),
-        ("/ui/password", "Mật khẩu"),
+        ("/ui/jobs", "Jobs"),
+        ("/ui/settings", "Settings"),
+        ("/ui/password", "Password"),
     ):
         page = client.get(path)
         assert page.status_code == 200, path

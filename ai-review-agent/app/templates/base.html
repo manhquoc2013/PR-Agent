@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,38 +10,41 @@
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Bỏ qua điều hướng</a>
+  <a class="skip-link" href="#main">Skip to content</a>
   {% if user %}
   {% from "_ui.html" import icon %}
   {% set path = current_path or "" %}
   <div class="shell">
-    <nav class="nav" aria-label="Điều hướng chính">
+    <nav class="nav" aria-label="Main navigation">
       <p class="brand"><span class="brand-mark">AR</span> AI Review Agent</p>
       <div class="nav-links">
-        <a class="nav-link {% if path == '/ui' %}is-active{% endif %}" href="/ui" {% if path == '/ui' %}aria-current="page"{% endif %}>{{ icon("home")|safe }} Tổng quan</a>
+        <a class="nav-link {% if path == '/ui' %}is-active{% endif %}" href="/ui" {% if path == '/ui' %}aria-current="page"{% endif %}>{{ icon("home")|safe }} Overview</a>
+        {% if can.manage_llm and can.manage_connections and can.manage_settings %}
+        <a class="nav-link {% if path.startswith('/ui/setup') %}is-active{% endif %}" href="/ui/setup" {% if path.startswith('/ui/setup') %}aria-current="page"{% endif %}>{{ icon("settings")|safe }} Setup</a>
+        {% endif %}
         {% if can.manage_connections %}
-        <a class="nav-link {% if path.startswith('/ui/connections') %}is-active{% endif %}" href="/ui/connections" {% if path.startswith('/ui/connections') %}aria-current="page"{% endif %}>{{ icon("link")|safe }} Kết nối</a>
-        <a class="nav-link {% if path.startswith('/ui/webhooks') %}is-active{% endif %}" href="/ui/webhooks" {% if path.startswith('/ui/webhooks') %}aria-current="page"{% endif %}>{{ icon("webhook")|safe }} Webhook</a>
+        <a class="nav-link {% if path.startswith('/ui/connections') %}is-active{% endif %}" href="/ui/connections" {% if path.startswith('/ui/connections') %}aria-current="page"{% endif %}>{{ icon("link")|safe }} Connections</a>
+        <a class="nav-link {% if path.startswith('/ui/webhooks') %}is-active{% endif %}" href="/ui/webhooks" {% if path.startswith('/ui/webhooks') %}aria-current="page"{% endif %}>{{ icon("webhook")|safe }} Webhooks</a>
         {% endif %}
         {% if can.manage_llm %}
         <a class="nav-link {% if path.startswith('/ui/llm') %}is-active{% endif %}" href="/ui/llm" {% if path.startswith('/ui/llm') %}aria-current="page"{% endif %}>{{ icon("cpu")|safe }} LLM</a>
         {% endif %}
         {% if can.view_jobs %}
-        <a class="nav-link {% if path.startswith('/ui/jobs') or path.startswith('/ui/manual-review') %}is-active{% endif %}" href="/ui/jobs" {% if path.startswith('/ui/jobs') %}aria-current="page"{% endif %}>{{ icon("jobs")|safe }} Công việc</a>
+        <a class="nav-link {% if path.startswith('/ui/jobs') or path.startswith('/ui/manual-review') %}is-active{% endif %}" href="/ui/jobs" {% if path.startswith('/ui/jobs') %}aria-current="page"{% endif %}>{{ icon("jobs")|safe }} Jobs</a>
         {% endif %}
         {% if can.manage_settings %}
-        <a class="nav-link {% if path.startswith('/ui/settings') %}is-active{% endif %}" href="/ui/settings" {% if path.startswith('/ui/settings') %}aria-current="page"{% endif %}>{{ icon("settings")|safe }} Cài đặt</a>
+        <a class="nav-link {% if path.startswith('/ui/settings') %}is-active{% endif %}" href="/ui/settings" {% if path.startswith('/ui/settings') %}aria-current="page"{% endif %}>{{ icon("settings")|safe }} Settings</a>
         {% endif %}
         {% if can.manage_users %}
-        <a class="nav-link {% if path.startswith('/ui/users') %}is-active{% endif %}" href="/ui/users" {% if path.startswith('/ui/users') %}aria-current="page"{% endif %}>{{ icon("users")|safe }} Tài khoản</a>
+        <a class="nav-link {% if path.startswith('/ui/users') %}is-active{% endif %}" href="/ui/users" {% if path.startswith('/ui/users') %}aria-current="page"{% endif %}>{{ icon("users")|safe }} Accounts</a>
         {% endif %}
-        <a class="nav-link {% if path.startswith('/ui/password') %}is-active{% endif %}" href="/ui/password" {% if path.startswith('/ui/password') %}aria-current="page"{% endif %}>{{ icon("lock")|safe }} Mật khẩu</a>
+        <a class="nav-link {% if path.startswith('/ui/password') %}is-active{% endif %}" href="/ui/password" {% if path.startswith('/ui/password') %}aria-current="page"{% endif %}>{{ icon("lock")|safe }} Password</a>
       </div>
       <div class="nav-spacer"></div>
       <p class="nav-user">{{ user.username }}</p>
       <form class="logout" method="post" action="/logout">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="logout-btn" type="submit">{{ icon("logout")|safe }} Đăng xuất</button>
+        <button class="logout-btn" type="submit">{{ icon("logout")|safe }} Sign out</button>
       </form>
     </nav>
     <main class="main" id="main">

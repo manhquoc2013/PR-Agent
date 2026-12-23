@@ -32,7 +32,7 @@ def test_first_user_is_admin_with_all_permissions(hub_env, fake_redis, monkeypat
     assert effective_permissions(user) == ALL_PERMISSIONS
     page = client.get("/ui/users")
     assert page.status_code == 200
-    assert "Tài khoản" in page.text
+    assert "Accounts" in page.text
 
 
 def test_viewer_cannot_open_connections_operator_can_review(hub_env, fake_redis, monkeypatch):
@@ -49,7 +49,7 @@ def test_viewer_cannot_open_connections_operator_can_review(hub_env, fake_redis,
     assert _login(client, "viewer1", viewer_password).status_code in {302, 303}
     jobs = client.get("/ui/jobs")
     assert jobs.status_code == 200
-    assert "Review thủ công" not in jobs.text
+    assert "Manual review" not in jobs.text
     denied = client.get("/ui/connections")
     assert denied.status_code == 403
     client.post("/logout", data={"csrf_token": _csrf(client.get("/ui/jobs").text)})
@@ -66,7 +66,7 @@ def test_viewer_cannot_open_connections_operator_can_review(hub_env, fake_redis,
     _login(client, "operator1", operator_password)
     jobs = client.get("/ui/jobs")
     assert jobs.status_code == 200
-    assert "Review thủ công" in jobs.text
+    assert "Manual review" in jobs.text
     assert client.get("/ui/llm").status_code == 403
 
 
@@ -95,7 +95,7 @@ def test_permission_override_lets_viewer_run_review(hub_env, fake_redis, monkeyp
     client.post("/logout", data={"csrf_token": _csrf(client.get("/ui").text)})
     _login(client, "viewer2", password)
     jobs = client.get("/ui/jobs")
-    assert "Review thủ công" in jobs.text
+    assert "Manual review" in jobs.text
 
 
 def test_lock_blocks_login_and_last_admin_cannot_be_locked(hub_env, fake_redis, monkeypatch):
@@ -118,7 +118,7 @@ def test_lock_blocks_login_and_last_admin_cannot_be_locked(hub_env, fake_redis, 
     client.post("/logout", data={"csrf_token": _csrf(client.get("/ui").text)})
     denied = _login(client, "viewer3", password)
     assert denied.status_code == 401
-    assert "khóa" in denied.text.lower() or "khoá" in denied.text.lower()
+    assert "locked" in denied.text.lower()
 
     _login(client, "admin", "correct-horse-battery")
     admin = Database(load_settings()).get_user_by_username("admin")

@@ -10,7 +10,7 @@
     }
     navigator.clipboard.writeText(value).then(function () {
       var original = button.textContent;
-      button.textContent = "Đã sao chép";
+      button.textContent = "Copied";
       window.setTimeout(function () {
         button.textContent = original;
       }, 1600);
@@ -24,7 +24,7 @@
     }
     var hidden = input.getAttribute("type") === "password";
     input.setAttribute("type", hidden ? "text" : "password");
-    button.textContent = hidden ? "Ẩn" : "Hiện";
+    button.textContent = hidden ? "Hide" : "Show";
     button.setAttribute("aria-pressed", hidden ? "true" : "false");
   }
 

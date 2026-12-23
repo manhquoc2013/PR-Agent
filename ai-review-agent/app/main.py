@@ -274,7 +274,7 @@ async def _handle_webhook(provider: str, connection_id: str, request: Request) -
         "attempts": 0,
     }
     db.upsert_job(job_id, connection.id, event.provider, event.repo_key, event.mr_iid, event_head, "queued")
-    db.append_job_log(job_id, f"Nhận webhook {event.trigger} cho {event.repo_key}#{event.mr_iid}")
+    db.append_job_log(job_id, f"Received {event.trigger} webhook for {event.repo_key}#{event.mr_iid}")
     enqueue_job(job_payload, settings)
     return JSONResponse(status_code=202, content={"status": "accepted", "job_id": job_id})
 

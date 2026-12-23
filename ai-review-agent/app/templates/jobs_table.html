@@ -2,7 +2,7 @@
 {% if jobs %}
 <div class="table-wrap">
   <table>
-    <thead><tr><th>ID</th><th>Repo</th><th>MR</th><th>SHA</th><th>Trạng thái</th><th></th></tr></thead>
+    <thead><tr><th>ID</th><th>Repo</th><th>MR</th><th>SHA</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for job in jobs %}
       <tr>
@@ -16,13 +16,13 @@
             {% if can.run_review and job.status in ["queued", "running"] %}
             <form method="post" action="/ui/jobs/{{ job.id }}/cancel">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button class="button-danger" type="submit">Hủy</button>
+              <button class="button-danger" type="submit">Cancel</button>
             </form>
             {% endif %}
             {% if can.run_review and job.status in ["failed", "cancelled"] %}
             <form method="post" action="/ui/jobs/{{ job.id }}/retry">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button class="button-secondary" type="submit">Chạy lại</button>
+              <button class="button-secondary" type="submit">Retry</button>
             </form>
             {% endif %}
           </div>
@@ -34,11 +34,11 @@
 </div>
 {% else %}
 <div class="empty">
-  <strong>Chưa có công việc.</strong>
+  <strong>No jobs yet.</strong>
   {% if can.run_review %}
-  Dán link MR/PR ở form phía trên, hoặc chờ webhook hợp lệ. Job sẽ xuất hiện tại đây.
+  Paste an MR/PR URL in the form above, or wait for a valid webhook. Jobs appear here.
   {% else %}
-  Chờ webhook hợp lệ. Job sẽ xuất hiện tại đây.
+  Wait for a valid webhook. Jobs appear here.
   {% endif %}
 </div>
 {% endif %}

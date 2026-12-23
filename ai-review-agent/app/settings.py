@@ -1,10 +1,25 @@
-"""Runtime configuration for the review hub. Values come from the environment."""
+"""Runtime configuration for the review hub. Process environment wins over `.env`."""
 
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass, replace
 from pathlib import Path
+
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+
+def _apply_env_file(path: Path) -> None:
+    if not path.is_file():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        name = key.strip()
+        if name and name not in os.environ:
+            os.environ[name] = value.strip()
 
 
 def _env(name: str, default: str = "") -> str:
@@ -138,6 +153,7 @@ class HubSettings:
 
 
 def load_settings() -> HubSettings:
+    _apply_env_file(ENV_FILE)
     data_dir = Path(_env("DATA_DIR", "data"))
     cache_dir = Path(_env("REPO_CACHE_DIR", str(data_dir / "cache")))
     method = _env("AUTO_MERGE_METHOD", "merge").lower()

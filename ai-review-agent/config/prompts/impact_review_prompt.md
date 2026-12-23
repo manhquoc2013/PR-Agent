@@ -1,6 +1,6 @@
-Phân tích kỹ các điểm sau dựa trên vùng ảnh hưởng (Blast Radius) đính kèm:
-1. Breaking change / lệch contract ở caller hiện hữu.
-2. Lỗi null/exception, race condition, transaction/DB lock, bảo mật.
-3. Đề xuất bộ test cần chạy lại.
+Review the following points using the attached blast-radius context:
+1. Breaking changes or contract drift in existing callers.
+2. Null/exception errors, race conditions, transaction/DB locks, and security issues.
+3. Tests that should be re-run.
 
-Dùng khối BLAST_RADIUS trong artifact; không bỏ qua caller depth-2 khi chữ ký API đổi.
+Use the BLAST_RADIUS block in the artifact. Do not skip depth-2 callers when an API signature changes.
