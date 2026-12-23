@@ -14,13 +14,13 @@
   <p>SHA <code>{{ job.head_sha or "—" }}</code></p>
   {% if job.error_message %}<p class="error-box" role="alert">{{ job.error_message }}</p>{% endif %}
   <div class="actions">
-    {% if job.status in ["queued", "running"] %}
+    {% if can.run_review and job.status in ["queued", "running"] %}
     <form method="post" action="/ui/jobs/{{ job.id }}/cancel">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="button-danger" type="submit">Hủy</button>
     </form>
     {% endif %}
-    {% if job.status in ["failed", "cancelled"] %}
+    {% if can.run_review and job.status in ["failed", "cancelled"] %}
     <form method="post" action="/ui/jobs/{{ job.id }}/retry">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="button-secondary" type="submit">Chạy lại</button>

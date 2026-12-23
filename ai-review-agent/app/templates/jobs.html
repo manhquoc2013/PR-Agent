@@ -4,10 +4,11 @@
 <div class="page-head">
   <div>
     <h1>Công việc</h1>
-    <p class="lede">Dán link MR/PR đang mở để review thủ công, hoặc chờ webhook. Danh sách tự làm mới mỗi 8 giây.</p>
+    <p class="lede">{% if can.run_review %}Dán link MR/PR đang mở để review thủ công, hoặc chờ webhook. {% endif %}Danh sách tự làm mới mỗi 8 giây.</p>
   </div>
 </div>
 {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+{% if can.run_review %}
 <section class="card form-card stack-gap">
   <h2 class="panel-title">Review thủ công</h2>
   <form class="form-grid" method="post" action="/ui/manual-review">
@@ -21,6 +22,7 @@
     <button class="button-primary" type="submit">Chạy review</button>
   </form>
 </section>
+{% endif %}
 <section class="card">
   <div id="job-table" hx-get="/ui/jobs/table" hx-trigger="every 8s" hx-swap="innerHTML">
     {% include "jobs_table.html" %}

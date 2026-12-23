@@ -13,13 +13,13 @@
         <td>{{ status_chip(job.status)|safe }}</td>
         <td>
           <div class="actions">
-            {% if job.status in ["queued", "running"] %}
+            {% if can.run_review and job.status in ["queued", "running"] %}
             <form method="post" action="/ui/jobs/{{ job.id }}/cancel">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button class="button-danger" type="submit">Hủy</button>
             </form>
             {% endif %}
-            {% if job.status in ["failed", "cancelled"] %}
+            {% if can.run_review and job.status in ["failed", "cancelled"] %}
             <form method="post" action="/ui/jobs/{{ job.id }}/retry">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button class="button-secondary" type="submit">Chạy lại</button>
@@ -35,6 +35,10 @@
 {% else %}
 <div class="empty">
   <strong>Chưa có công việc.</strong>
+  {% if can.run_review %}
   Dán link MR/PR ở form phía trên, hoặc chờ webhook hợp lệ. Job sẽ xuất hiện tại đây.
+  {% else %}
+  Chờ webhook hợp lệ. Job sẽ xuất hiện tại đây.
+  {% endif %}
 </div>
 {% endif %}

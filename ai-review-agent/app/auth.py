@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import HTTPException, Request, Response
 
 from app.db import Database
+from app.permissions import user_is_enabled
 from app.settings import (
     CSRF_COOKIE_NAME,
     MIN_PASSWORD_LENGTH,
@@ -193,6 +194,9 @@ def load_session(request: Request, db: Database, settings: HubSettings | None = 
         return None
     user = db.get_user(row["user_id"])
     if user is None:
+        return None
+    if not user_is_enabled(user):
+        db.delete_session(session_id)
         return None
     return {"session": row, "user": user}
 

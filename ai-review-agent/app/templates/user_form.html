@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Sửa tài khoản{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Sửa tài khoản</h1>
+    <p class="lede">{{ account.username }}</p>
+  </div>
+  <a class="button button-secondary" href="/ui/users">Quay lại</a>
+</div>
+{% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+{% if generated_password %}
+<section class="card stack-gap" data-generated-password="{{ generated_password }}">
+  <h2 class="panel-title">Mật khẩu mới</h2>
+  <p>Hãy sao chép mật khẩu này ngay. Hệ thống không hiện lại.</p>
+  <p><code>{{ generated_password }}</code></p>
+</section>
+{% endif %}
+<form class="card form-card form-grid" method="post" action="/ui/users/{{ account.id }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="field">
+    <label for="role">Vai trò</label>
+    <select id="role" name="role" {% if lock_admin %}disabled{% endif %}>
+      {% for role_id, label in role_labels.items() %}
+      <option value="{{ role_id }}" {% if role_id == account.role %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    {% if lock_admin %}
+    <input type="hidden" name="role" value="admin">
+    <p class="hint">Không thể hạ quyền quản trị cuối cùng đang mở.</p>
+    {% endif %}
+  </div>
+  <fieldset>
+    <legend>Quyền truy cập</legend>
+    {% for perm, label in permission_labels.items() %}
+    <label class="check">
+      <input type="checkbox" name="permissions" value="{{ perm }}"
+             {% if perm in account.permissions %}checked{% endif %}
+             {% if account.role == "admin" or lock_admin %}disabled{% endif %}>
+      <span>{{ label }}</span>
+    </label>
+    {% endfor %}
+    {% if account.role == "admin" %}
+    <p class="hint">Vai trò quản trị luôn có mọi quyền. Tích chọn riêng áp dụng khi đổi sang vai trò khác.</p>
+    {% else %}
+    <p class="hint">Để trống mọi ô sẽ dùng quyền mặc định của vai trò.</p>
+    {% endif %}
+  </fieldset>
+  <button class="button-primary" type="submit">Lưu</button>
+</form>
+{% endblock %}

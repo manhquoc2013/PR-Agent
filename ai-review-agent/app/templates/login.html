@@ -4,7 +4,7 @@
 <section class="card auth-card">
   <p class="brand"><span class="brand-mark">AR</span> AI Review Agent</p>
   <h1>Đăng nhập</h1>
-  <p class="lede stack-gap">Dùng tài khoản quản trị đã tạo ở bước thiết lập.</p>
+  <p class="lede stack-gap">Dùng tài khoản đã được cấp trên hub.</p>
   {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
   <form class="form-grid" method="post" action="/login">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

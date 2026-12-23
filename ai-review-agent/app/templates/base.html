@@ -19,11 +19,22 @@
       <p class="brand"><span class="brand-mark">AR</span> AI Review Agent</p>
       <div class="nav-links">
         <a class="nav-link {% if path == '/ui' %}is-active{% endif %}" href="/ui" {% if path == '/ui' %}aria-current="page"{% endif %}>{{ icon("home")|safe }} Tổng quan</a>
+        {% if can.manage_connections %}
         <a class="nav-link {% if path.startswith('/ui/connections') %}is-active{% endif %}" href="/ui/connections" {% if path.startswith('/ui/connections') %}aria-current="page"{% endif %}>{{ icon("link")|safe }} Kết nối</a>
         <a class="nav-link {% if path.startswith('/ui/webhooks') %}is-active{% endif %}" href="/ui/webhooks" {% if path.startswith('/ui/webhooks') %}aria-current="page"{% endif %}>{{ icon("webhook")|safe }} Webhook</a>
+        {% endif %}
+        {% if can.manage_llm %}
         <a class="nav-link {% if path.startswith('/ui/llm') %}is-active{% endif %}" href="/ui/llm" {% if path.startswith('/ui/llm') %}aria-current="page"{% endif %}>{{ icon("cpu")|safe }} LLM</a>
-        <a class="nav-link {% if path.startswith('/ui/jobs') %}is-active{% endif %}" href="/ui/jobs" {% if path.startswith('/ui/jobs') %}aria-current="page"{% endif %}>{{ icon("jobs")|safe }} Công việc</a>
+        {% endif %}
+        {% if can.view_jobs %}
+        <a class="nav-link {% if path.startswith('/ui/jobs') or path.startswith('/ui/manual-review') %}is-active{% endif %}" href="/ui/jobs" {% if path.startswith('/ui/jobs') %}aria-current="page"{% endif %}>{{ icon("jobs")|safe }} Công việc</a>
+        {% endif %}
+        {% if can.manage_settings %}
         <a class="nav-link {% if path.startswith('/ui/settings') %}is-active{% endif %}" href="/ui/settings" {% if path.startswith('/ui/settings') %}aria-current="page"{% endif %}>{{ icon("settings")|safe }} Cài đặt</a>
+        {% endif %}
+        {% if can.manage_users %}
+        <a class="nav-link {% if path.startswith('/ui/users') %}is-active{% endif %}" href="/ui/users" {% if path.startswith('/ui/users') %}aria-current="page"{% endif %}>{{ icon("users")|safe }} Tài khoản</a>
+        {% endif %}
         <a class="nav-link {% if path.startswith('/ui/password') %}is-active{% endif %}" href="/ui/password" {% if path.startswith('/ui/password') %}aria-current="page"{% endif %}>{{ icon("lock")|safe }} Mật khẩu</a>
       </div>
       <div class="nav-spacer"></div>

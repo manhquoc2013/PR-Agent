@@ -15,7 +15,7 @@ uv run ai-review-agent
 
 `ai-review-agent` starts the API and the review worker together. Stopping the API stops the worker. If the worker exits, the API process exits too. Use `uv run ai-review-worker` only when you want a separate worker process.
 
-Open `http://127.0.0.1:8080/setup` to create the first admin user, then sign in at `/login`.
+Open `http://127.0.0.1:8080/setup` to create the first admin user, then sign in at `/login`. An admin creates more accounts on `/ui/users`.
 HTTP login cookies are not marked `Secure`. HTTPS requests, or requests with `X-Forwarded-Proto: https`, set `Secure` and send HSTS.
 
 On this Windows checkout, tests and lint use the hub virtualenv:
@@ -69,7 +69,9 @@ REST: `POST /admin/llm-profiles/{name}` with `Authorization: Bearer $ADMIN_TOKEN
 
 ## Admin UI
 
-Vietnamese screens: connections, webhook URLs and secret rotation, LLM profiles, jobs (manual MR/PR URL, logs, cancel, retry), settings overlay, password change. The first visit uses `/setup`; afterwards that path redirects to `/login`.
+Vietnamese screens: connections, webhook URLs and secret rotation, LLM profiles, jobs (manual MR/PR URL, logs, cancel, retry), settings overlay, accounts, password change. The first visit uses `/setup`; afterwards that path redirects to `/login`.
+
+Accounts use roles `admin`, `operator`, and `viewer`, plus per-account permission ticks. Admin always has every permission. Operator defaults to `view_jobs` and `run_review`. Viewer defaults to `view_jobs`. Permissions: `view_jobs`, `run_review`, `manage_connections`, `manage_llm`, `manage_settings`, `manage_users`. An admin can change role, override ticks, reset a password (shown once), and lock or unlock an account. At least one enabled admin must remain. A locked account cannot sign in. REST `ADMIN_TOKEN` still has full access.
 
 On `/ui/jobs`, paste an open GitHub `/pull/N` or GitLab `/merge_requests/N` URL. The hub matches exactly one enabled connection, then queues the same review pipeline as a webhook. A completed SHA can be reviewed again. A SHA that is already queued or running is rejected.
 
@@ -80,6 +82,6 @@ Webhook URLs:
 - GitLab: `POST /webhooks/gitlab/{connection_id}`
 - GitHub: `POST /webhooks/github/{connection_id}`
 
-Admin REST calls need `Authorization: Bearer $ADMIN_TOKEN`. The UI uses a separate username and password.
+Admin REST calls need `Authorization: Bearer $ADMIN_TOKEN`. The UI uses per-account username, password, and granted permissions.
 
 `POST /admin/reviews` with JSON `{ "url": "<mr-or-pr-url>" }` queues a manual review and returns `202` with `job_id`.

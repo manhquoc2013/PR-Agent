@@ -25,7 +25,7 @@ from app.auth import (
     verify_password,
 )
 from app.db import Connection, Database, ensure_data_dirs
-from app.forms import form_list, read_form
+from app.forms import form_list, read_form, read_form_multi
 from app.guards import GuardError, require_http_url, require_provider, require_repo_key
 from app.llm_catalog import (
     KEY_OPTIONAL_PROVIDERS,
@@ -37,6 +37,27 @@ from app.llm_catalog import (
     resolve_api_base,
 )
 from app.manual_review import ManualReviewError, submit_review_url
+from app.permissions import (
+    ALL_PERMISSIONS,
+    PERM_MANAGE_CONNECTIONS,
+    PERM_MANAGE_LLM,
+    PERM_MANAGE_SETTINGS,
+    PERM_MANAGE_USERS,
+    PERM_RUN_REVIEW,
+    PERM_VIEW_JOBS,
+    PERMISSION_LABELS,
+    ROLE_ADMIN,
+    ROLE_LABELS,
+    ROLE_VIEWER,
+    encode_permissions,
+    generate_password,
+    has_permission,
+    permission_flags,
+    public_user,
+    role_is_valid,
+    user_is_enabled,
+    username_is_valid,
+)
 from app.queue import cancel_rq_job, enqueue_job
 from app.security import SecretBox, hash_secret, new_connection_id
 from app.settings import CSRF_COOKIE_NAME, EDITABLE_SETTING_KEYS, effective_settings, load_settings
@@ -84,10 +105,37 @@ def _ui_context(request: Request, db: Database, extra: dict | None = None) -> di
         "csrf_token": loaded["session"]["csrf_token"],
         "flash": request.query_params.get("flash"),
         "current_path": request.url.path,
+        "can": permission_flags(loaded["user"]),
     }
     if extra:
         context.update(extra)
     return context
+
+
+def _forbidden(request: Request, context: dict) -> HTMLResponse:
+    return _html(request, "forbidden.html", context, status_code=403)
+
+
+def _page(request: Request, db: Database, permission: str | None = None, extra: dict | None = None):
+    context = _ui_context(request, db, extra)
+    if isinstance(context, RedirectResponse):
+        return context
+    if permission and not has_permission(context["user"], permission):
+        return _forbidden(request, context)
+    return context
+
+
+def _require_permission(request: Request, loaded: dict, permission: str):
+    if has_permission(loaded["user"], permission):
+        return None
+    context = {
+        "user": loaded["user"],
+        "csrf_token": loaded["session"]["csrf_token"],
+        "flash": None,
+        "current_path": request.url.path,
+        "can": permission_flags(loaded["user"]),
+    }
+    return _forbidden(request, context)
 
 
 def _check_csrf(request: Request, form: dict, session_csrf: str | None) -> None:
@@ -164,6 +212,8 @@ async def login_submit(request: Request):
     if user is None or not verify_password(form.get("password", ""), user["password_hash"]):
         record_login_failure(client_key)
         return _csrf_page(request, "login.html", {"error": "Sai tên đăng nhập hoặc mật khẩu."}, status_code=401)
+    if not user_is_enabled(user):
+        return _csrf_page(request, "login.html", {"error": "Tài khoản đã bị khóa."}, status_code=401)
     clear_login_failures(client_key)
     session_id, csrf = create_login_session(db, user["id"])
     response = RedirectResponse("/ui", status_code=303)
@@ -190,10 +240,10 @@ def dashboard(request: Request):
     db = _db()
     connections = db.list_connections()
     jobs = db.list_jobs()
-    context = _ui_context(
+    context = _page(
         request,
         db,
-        {
+        extra={
             "connection_count": len(connections),
             "enabled_count": sum(1 for item in connections if item.enabled),
             "active_job_count": sum(1 for job in jobs if job["status"] in {"queued", "running"}),
@@ -202,7 +252,7 @@ def dashboard(request: Request):
             "recent_jobs": jobs[:8],
         },
     )
-    if isinstance(context, RedirectResponse):
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
         return context
     return _html(request, "dashboard.html", context)
 
@@ -210,8 +260,8 @@ def dashboard(request: Request):
 @router.get("/ui/connections")
 def connections_page(request: Request):
     db = _db()
-    context = _ui_context(request, db, {"connections": db.list_connections()})
-    if isinstance(context, RedirectResponse):
+    context = _page(request, db, PERM_MANAGE_CONNECTIONS, {"connections": db.list_connections()})
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
         return context
     return _html(request, "connections.html", context)
 
@@ -219,12 +269,13 @@ def connections_page(request: Request):
 @router.get("/ui/connections/new")
 def connection_new(request: Request):
     db = _db()
-    context = _ui_context(
+    context = _page(
         request,
         db,
+        PERM_MANAGE_CONNECTIONS,
         {"heading": "Thêm kết nối", "action": "/ui/connections", "connection": None, "error": None},
     )
-    if isinstance(context, RedirectResponse):
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
         return context
     return _html(request, "connection_form.html", context)
 
@@ -272,6 +323,9 @@ async def connection_create(request: Request):
     loaded = _require_user(request, db)
     if loaded is None:
         return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_CONNECTIONS)
+    if denied is not None:
+        return denied
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     db.upsert_connection(_connection_from_form(form, None))
@@ -284,9 +338,10 @@ def connection_edit(request: Request, connection_id: str):
     connection = db.get_connection(connection_id)
     if connection is None:
         raise HTTPException(status_code=404, detail="Unknown connection")
-    context = _ui_context(
+    context = _page(
         request,
         db,
+        PERM_MANAGE_CONNECTIONS,
         {
             "heading": "Sửa kết nối",
             "action": f"/ui/connections/{connection_id}",
@@ -294,7 +349,7 @@ def connection_edit(request: Request, connection_id: str):
             "error": None,
         },
     )
-    if isinstance(context, RedirectResponse):
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
         return context
     return _html(request, "connection_form.html", context)
 
@@ -305,6 +360,9 @@ async def connection_update(request: Request, connection_id: str):
     loaded = _require_user(request, db)
     if loaded is None:
         return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_CONNECTIONS)
+    if denied is not None:
+        return denied
     existing = db.get_connection(connection_id)
     if existing is None:
         raise HTTPException(status_code=404, detail="Unknown connection")
@@ -320,6 +378,9 @@ async def connection_toggle(request: Request, connection_id: str):
     loaded = _require_user(request, db)
     if loaded is None:
         return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_CONNECTIONS)
+    if denied is not None:
+        return denied
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     connection = db.get_connection(connection_id)
@@ -349,8 +410,8 @@ def webhooks_page(request: Request):
         }
         for connection in db.list_connections()
     ]
-    context = _ui_context(request, db, {"connections": items, "revealed_secret": None})
-    if isinstance(context, RedirectResponse):
+    context = _page(request, db, PERM_MANAGE_CONNECTIONS, {"connections": items, "revealed_secret": None})
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
         return context
     return _html(request, "webhooks.html", context)
 
@@ -361,6 +422,9 @@ async def webhook_rotate(request: Request, connection_id: str):
     loaded = _require_user(request, db)
     if loaded is None:
         return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_CONNECTIONS)
+    if denied is not None:
+        return denied
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     connection = db.get_connection(connection_id)
@@ -389,6 +453,7 @@ async def webhook_rotate(request: Request, connection_id: str):
             "csrf_token": loaded["session"]["csrf_token"],
             "flash": "Đã xoay secret",
             "current_path": request.url.path,
+            "can": permission_flags(loaded["user"]),
             "connections": items,
             "revealed_secret": secret,
         },
@@ -404,8 +469,8 @@ def _llm_page(request: Request, db: Database, extra: dict | None = None, status_
     }
     if extra:
         payload.update(extra)
-    context = _ui_context(request, db, payload)
-    if isinstance(context, RedirectResponse):
+    context = _page(request, db, PERM_MANAGE_LLM, payload)
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
         return context
     return _html(request, "llm.html", context, status_code=status_code)
 
@@ -439,6 +504,9 @@ async def llm_models(request: Request):
     loaded = _require_user(request, db)
     if loaded is None:
         return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_LLM)
+    if denied is not None:
+        return denied
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     name = form.get("name", "").strip()
@@ -473,6 +541,9 @@ async def llm_save(request: Request):
     loaded = _require_user(request, db)
     if loaded is None:
         return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_LLM)
+    if denied is not None:
+        return denied
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     name = form.get("name", "").strip()
@@ -503,8 +574,8 @@ async def llm_save(request: Request):
 @router.get("/ui/jobs")
 def jobs_page(request: Request):
     db = _db()
-    context = _ui_context(request, db, {"jobs": db.list_jobs(), "error": None, "review_url": ""})
-    if isinstance(context, RedirectResponse):
+    context = _page(request, db, PERM_VIEW_JOBS, {"jobs": db.list_jobs(), "error": None, "review_url": ""})
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
         return context
     return _html(request, "jobs.html", context)
 
@@ -520,18 +591,22 @@ async def jobs_manual_review(request: Request):
     loaded = _require_user(request, db)
     if loaded is None:
         return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_RUN_REVIEW)
+    if denied is not None:
+        return denied
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     review_url = (form.get("url") or "").strip()
     try:
         result = submit_review_url(review_url, db)
     except ManualReviewError as exc:
-        context = _ui_context(
+        context = _page(
             request,
             db,
+            PERM_VIEW_JOBS,
             {"jobs": db.list_jobs(), "error": str(exc), "review_url": review_url},
         )
-        if isinstance(context, RedirectResponse):
+        if isinstance(context, (RedirectResponse, HTMLResponse)):
             return context
         return _html(request, "jobs.html", context, status_code=exc.status_code)
     return RedirectResponse(f"/ui/jobs/{result['job_id']}", status_code=303)
@@ -540,8 +615,8 @@ async def jobs_manual_review(request: Request):
 @router.get("/ui/jobs/table")
 def jobs_table(request: Request):
     db = _db()
-    context = _ui_context(request, db, {"jobs": db.list_jobs()})
-    if isinstance(context, RedirectResponse):
+    context = _page(request, db, PERM_VIEW_JOBS, {"jobs": db.list_jobs()})
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
         return context
     return _html(request, "jobs_table.html", context)
 
@@ -552,8 +627,8 @@ def job_detail(request: Request, job_id: str):
     job = db.get_job(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Unknown job")
-    context = _ui_context(request, db, {"job": job, "logs": db.list_job_logs(job_id)})
-    if isinstance(context, RedirectResponse):
+    context = _page(request, db, PERM_VIEW_JOBS, {"job": job, "logs": db.list_job_logs(job_id)})
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
         return context
     return _html(request, "job_detail.html", context)
 
@@ -564,6 +639,9 @@ async def job_cancel(request: Request, job_id: str):
     loaded = _require_user(request, db)
     if loaded is None:
         return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_RUN_REVIEW)
+    if denied is not None:
+        return denied
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     job = db.get_job(job_id)
@@ -581,6 +659,9 @@ async def job_retry(request: Request, job_id: str):
     loaded = _require_user(request, db)
     if loaded is None:
         return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_RUN_REVIEW)
+    if denied is not None:
+        return denied
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     job = db.get_job(job_id)
@@ -618,8 +699,8 @@ async def job_retry(request: Request, job_id: str):
 @router.get("/ui/settings")
 def settings_page(request: Request):
     db = _db()
-    context = _ui_context(request, db, {"settings": effective_settings(db)})
-    if isinstance(context, RedirectResponse):
+    context = _page(request, db, PERM_MANAGE_SETTINGS, {"settings": effective_settings(db)})
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
         return context
     return _html(request, "settings.html", context)
 
@@ -630,6 +711,9 @@ async def settings_save(request: Request):
     loaded = _require_user(request, db)
     if loaded is None:
         return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_SETTINGS)
+    if denied is not None:
+        return denied
     form = await read_form(request)
     _check_csrf(request, form, loaded["session"]["csrf_token"])
     bool_keys = {"AUTO_APPROVE_CLEAN_REVIEW", "AUTO_MERGE_CLEAN_REVIEW", "REQUIRE_CI_FOR_AUTO_MERGE"}
@@ -669,3 +753,204 @@ async def password_save(request: Request):
     db.update_password(user["id"], hash_password(password))
     db.delete_other_sessions(user["id"], loaded["session"]["id"])
     return RedirectResponse("/ui/password?flash=Đã đổi mật khẩu", status_code=303)
+
+
+def _users_payload(db: Database, extra: dict | None = None) -> dict:
+    payload = {
+        "users": [public_user(row) for row in db.list_users()],
+        "role_labels": ROLE_LABELS,
+        "permission_labels": PERMISSION_LABELS,
+        "selected_role": ROLE_VIEWER,
+        "generated_password": None,
+        "generated_username": None,
+        "error": None,
+    }
+    if extra:
+        payload.update(extra)
+    return payload
+
+
+def _users_page(request: Request, db: Database, extra: dict | None = None, status_code: int = 200):
+    context = _page(request, db, PERM_MANAGE_USERS, _users_payload(db, extra))
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
+        return context
+    return _html(request, "users.html", context, status_code=status_code)
+
+
+def _last_enabled_admin(db: Database, user: dict) -> bool:
+    return user.get("role") == ROLE_ADMIN and user_is_enabled(user) and db.count_enabled_admins() <= 1
+
+
+def _user_form_page(
+    request: Request, db: Database, account: dict, extra: dict | None = None, status_code: int = 200
+):
+    payload = {
+        "account": public_user(account),
+        "role_labels": ROLE_LABELS,
+        "permission_labels": PERMISSION_LABELS,
+        "lock_admin": _last_enabled_admin(db, account),
+        "generated_password": None,
+        "error": None,
+    }
+    if extra:
+        payload.update(extra)
+    context = _page(request, db, PERM_MANAGE_USERS, payload)
+    if isinstance(context, (RedirectResponse, HTMLResponse)):
+        return context
+    return _html(request, "user_form.html", context, status_code=status_code)
+
+
+@router.get("/ui/users")
+def users_page(request: Request):
+    db = _db()
+    return _users_page(request, db)
+
+
+@router.post("/ui/users")
+async def users_create(request: Request):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_USERS)
+    if denied is not None:
+        return denied
+    form = await read_form(request)
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    username = form.get("username", "").strip()
+    role = form.get("role") or ROLE_VIEWER
+    if not username_is_valid(username) or not role_is_valid(role):
+        return _users_page(
+            request,
+            db,
+            {"error": "Tên đăng nhập không hợp lệ hoặc vai trò không được hỗ trợ.", "selected_role": role},
+            status_code=400,
+        )
+    password = generate_password()
+    user_id = secrets.token_urlsafe(12)
+    if not db.create_user(user_id, username, hash_password(password), role, None):
+        return _users_page(
+            request,
+            db,
+            {"error": "Tên đăng nhập đã tồn tại.", "selected_role": role},
+            status_code=400,
+        )
+    return _users_page(
+        request,
+        db,
+        {"generated_password": password, "generated_username": username},
+    )
+
+
+@router.get("/ui/users/{user_id}")
+def user_edit(request: Request, user_id: str):
+    db = _db()
+    account = db.get_user(user_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="Unknown user")
+    return _user_form_page(request, db, account)
+
+
+@router.post("/ui/users/{user_id}")
+async def user_update(request: Request, user_id: str):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_USERS)
+    if denied is not None:
+        return denied
+    account = db.get_user(user_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="Unknown user")
+    form_multi = await read_form_multi(request)
+    form = {key: values[-1] if values else "" for key, values in form_multi.items()}
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    role = form.get("role") or account.get("role") or ROLE_VIEWER
+    if not role_is_valid(role):
+        return _user_form_page(request, db, account, {"error": "Vai trò không được hỗ trợ."}, status_code=400)
+    if _last_enabled_admin(db, account) and role != ROLE_ADMIN:
+        return _user_form_page(
+            request,
+            db,
+            account,
+            {"error": "Phải giữ ít nhất một tài khoản quản trị đang mở."},
+            status_code=400,
+        )
+    posted = [item for item in ALL_PERMISSIONS if item in (form_multi.get("permissions") or [])]
+    if role == ROLE_ADMIN:
+        permissions_json = None
+    elif posted:
+        permissions_json = encode_permissions(posted)
+    else:
+        permissions_json = None
+    db.update_user_access(user_id, role, permissions_json)
+    return RedirectResponse("/ui/users?flash=Đã cập nhật tài khoản", status_code=303)
+
+
+@router.post("/ui/users/{user_id}/reset")
+async def user_reset_password(request: Request, user_id: str):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_USERS)
+    if denied is not None:
+        return denied
+    form = await read_form(request)
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    account = db.get_user(user_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="Unknown user")
+    password = generate_password()
+    db.update_password(user_id, hash_password(password))
+    db.delete_sessions_for_user(user_id)
+    return _users_page(
+        request,
+        db,
+        {"generated_password": password, "generated_username": account["username"]},
+    )
+
+
+@router.post("/ui/users/{user_id}/lock")
+async def user_lock(request: Request, user_id: str):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_USERS)
+    if denied is not None:
+        return denied
+    form = await read_form(request)
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    account = db.get_user(user_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="Unknown user")
+    if _last_enabled_admin(db, account):
+        return _users_page(
+            request,
+            db,
+            {"error": "Không thể khóa tài khoản quản trị cuối cùng."},
+            status_code=400,
+        )
+    db.set_user_enabled(user_id, False)
+    db.delete_sessions_for_user(user_id)
+    return RedirectResponse("/ui/users?flash=Đã khóa tài khoản", status_code=303)
+
+
+@router.post("/ui/users/{user_id}/unlock")
+async def user_unlock(request: Request, user_id: str):
+    db = _db()
+    loaded = _require_user(request, db)
+    if loaded is None:
+        return RedirectResponse("/login", status_code=303)
+    denied = _require_permission(request, loaded, PERM_MANAGE_USERS)
+    if denied is not None:
+        return denied
+    form = await read_form(request)
+    _check_csrf(request, form, loaded["session"]["csrf_token"])
+    account = db.get_user(user_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="Unknown user")
+    db.set_user_enabled(user_id, True)
+    return RedirectResponse("/ui/users?flash=Đã mở khóa tài khoản", status_code=303)

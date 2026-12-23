@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Tài khoản{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Tài khoản</h1>
+    <p class="lede">Tạo tài khoản, gán vai trò và quyền, đặt lại mật khẩu hoặc khóa đăng nhập.</p>
+  </div>
+</div>
+{% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+{% if generated_password %}
+<section class="card stack-gap" data-generated-password="{{ generated_password }}">
+  <h2 class="panel-title">Mật khẩu mới</h2>
+  <p>Tài khoản <strong>{{ generated_username }}</strong> nhận mật khẩu này đúng một lần. Hãy sao chép ngay.</p>
+  <p><code>{{ generated_password }}</code></p>
+</section>
+{% endif %}
+<section class="card form-card stack-gap">
+  <h2 class="panel-title">Tạo tài khoản</h2>
+  <form class="form-grid" method="post" action="/ui/users">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="username">Tên đăng nhập</label>
+      <input id="username" name="username" type="text" required maxlength="64" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="role">Vai trò</label>
+      <select id="role" name="role">
+        {% for role_id, label in role_labels.items() %}
+        <option value="{{ role_id }}" {% if role_id == selected_role %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <p class="hint">Xem mặc định: xem công việc. Vận hành: xem công việc và chạy review. Quản trị luôn có mọi quyền.</p>
+    </div>
+    <button class="button-primary" type="submit">Tạo tài khoản</button>
+  </form>
+</section>
+<section class="card">
+  {% if users %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Quyền</th><th>Trạng thái</th><th></th></tr></thead>
+      <tbody>
+      {% for item in users %}
+        <tr>
+          <td><strong>{{ item.username }}</strong></td>
+          <td>{{ role_labels.get(item.role, item.role) }}</td>
+          <td>
+            {% for perm in item.permissions %}
+            <span class="meta">{{ permission_labels.get(perm, perm) }}</span>{% if not loop.last %}, {% endif %}
+            {% endfor %}
+          </td>
+          <td>
+            {% if item.enabled %}
+              <span class="chip chip-on">Đang mở</span>
+            {% else %}
+              <span class="chip chip-off">Đã khóa</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="actions">
+              <a class="button button-secondary" href="/ui/users/{{ item.id }}">Sửa</a>
+              <form method="post" action="/ui/users/{{ item.id }}/reset">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="button-secondary" type="submit">Đặt lại mật khẩu</button>
+              </form>
+              {% if item.enabled %}
+              <form method="post" action="/ui/users/{{ item.id }}/lock">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="button-danger" type="submit">Khóa</button>
+              </form>
+              {% else %}
+              <form method="post" action="/ui/users/{{ item.id }}/unlock">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="button-secondary" type="submit">Mở khóa</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <strong>Chưa có tài khoản.</strong>
+    Tạo người dùng đầu tiên sau khi thiết lập.
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

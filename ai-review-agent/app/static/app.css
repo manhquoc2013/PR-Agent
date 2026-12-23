@@ -222,6 +222,7 @@ th {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 tbody tr:hover { background: rgba(39, 47, 66, 0.55); }
 

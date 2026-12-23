@@ -55,7 +55,10 @@ CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'admin',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    permissions_json TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
@@ -129,6 +132,7 @@ class Database:
             conn.executescript(SCHEMA)
             self._ensure_job_columns(conn)
             self._ensure_llm_columns(conn)
+            self._ensure_user_columns(conn)
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -293,6 +297,17 @@ class Database:
             if inferred != row["provider"]:
                 conn.execute("UPDATE llm_profiles SET provider = ? WHERE name = ?", (inferred, row["name"]))
 
+    def _ensure_user_columns(self, conn: sqlite3.Connection) -> None:
+        existing = {row[1] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "role" not in existing:
+            conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
+        if "enabled" not in existing:
+            conn.execute("ALTER TABLE users ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1")
+        if "permissions_json" not in existing:
+            conn.execute("ALTER TABLE users ADD COLUMN permissions_json TEXT")
+        conn.execute("UPDATE users SET role = 'admin' WHERE role IS NULL OR role = ''")
+        conn.execute("UPDATE users SET enabled = 1 WHERE enabled IS NULL")
+
     def list_connections(self) -> list[Connection]:
         with self.connect() as conn:
             rows = conn.execute("SELECT * FROM webhook_connections ORDER BY repo_key, id").fetchall()
@@ -363,7 +378,10 @@ class Database:
                 conn.rollback()
                 return False
             conn.execute(
-                "INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                """
+                INSERT INTO users (id, username, password_hash, created_at, role, enabled, permissions_json)
+                VALUES (?, ?, ?, ?, 'admin', 1, NULL)
+                """,
                 (user_id, username, password_hash, datetime.now(UTC).isoformat()),
             )
             conn.commit()
@@ -387,6 +405,61 @@ class Database:
     def update_password(self, user_id: str, password_hash: str) -> None:
         with self.connect() as conn:
             conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
+
+    def list_users(self) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, username, role, enabled, permissions_json, created_at
+                FROM users ORDER BY username
+                """
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_user(
+        self, user_id: str, username: str, password_hash: str, role: str, permissions_json: str | None
+    ) -> bool:
+        from datetime import UTC, datetime
+
+        try:
+            with self.connect() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO users (id, username, password_hash, created_at, role, enabled, permissions_json)
+                    VALUES (?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (user_id, username, password_hash, datetime.now(UTC).isoformat(), role, permissions_json),
+                )
+            return True
+        except sqlite3.IntegrityError:
+            return False
+
+    def update_user_access(self, user_id: str, role: str, permissions_json: str | None) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute(
+                "UPDATE users SET role = ?, permissions_json = ? WHERE id = ?",
+                (role, permissions_json, user_id),
+            )
+            return cur.rowcount > 0
+
+    def set_user_enabled(self, user_id: str, enabled: bool) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute(
+                "UPDATE users SET enabled = ? WHERE id = ?",
+                (int(enabled), user_id),
+            )
+            return cur.rowcount > 0
+
+    def count_enabled_admins(self) -> int:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND enabled = 1"
+            ).fetchone()
+        return int(row["n"] if row else 0)
+
+    def delete_sessions_for_user(self, user_id: str) -> None:
+        with self.connect() as conn:
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
     def create_session(self, session_id: str, user_id: str, csrf_token: str, expires_at: int) -> None:
         with self.connect() as conn:

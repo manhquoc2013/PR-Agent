@@ -68,9 +68,20 @@ After setup, `/setup` redirects to `/login`. The Vietnamese UI covers:
 - LLM profiles: choose a provider, fetch models, then save
 - Jobs: paste an open MR/PR URL for a manual review, then status, logs, cancel, retry
 - Settings stored in SQLite, overriding environment defaults
-- Password change
+- Accounts: create users, assign `admin` / `operator` / `viewer`, override permission ticks, reset password, lock or unlock
+- Password change (every signed-in account)
 
 UI login is independent of `ADMIN_TOKEN`. REST admin routes still require `Authorization: Bearer $ADMIN_TOKEN`.
+
+Default UI permissions:
+
+| Role | Default permissions |
+|---|---|
+| `admin` | every permission; stored ticks are ignored |
+| `operator` | `view_jobs`, `run_review` |
+| `viewer` | `view_jobs` |
+
+Grantable ticks: `view_jobs`, `run_review`, `manage_connections`, `manage_llm`, `manage_settings`, `manage_users`. Only `manage_users` opens `/ui/users`. New accounts receive a generated password shown once. Locking an account deletes its sessions. The hub keeps at least one enabled admin.
 
 ## Webhooks
 
