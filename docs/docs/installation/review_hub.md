@@ -3,33 +3,65 @@ title: "AI Review Agent hub"
 sidebar_position: 10
 ---
 
-The `ai-review-agent/` directory wraps this repository's PR-Agent. It does not change `pr_agent/`. The hub image already contains PR-Agent. GitHub and GitLab webhooks hit the wrapper, which verifies the connection secret on the raw body, enqueues a Redis/RQ job, builds a blast-radius artifact, then runs embedded PR-Agent with `publish_output=false`.
+The `ai-review-agent/` directory wraps this repository's PR-Agent. It does not change `pr_agent/`. One hub application already contains the reviewer, so operators deploy Redis plus a single hub process or container.
 
-## Start
+GitHub and GitLab webhooks hit the wrapper, which verifies the connection secret on the raw body, enqueues a Redis/RQ job, builds a blast-radius artifact, then runs embedded PR-Agent with `publish_output=false`.
+
+## Start locally
 
 ```bash
 cd ai-review-agent
 uv sync
 cp .env.example .env
-docker compose up --build
+uv run ai-review-agent
 ```
 
-Set `TOKEN_ENC_KEY` to a Fernet key and `ADMIN_TOKEN` before exposing the hub. Point `DATABASE_URL` at `sqlite:////data/agent.db` in Docker so the API and worker share `/data`.
-Compose Redis uses `REDIS_PASSWORD`; set `REDIS_URL=redis://:<password>@redis:6379/0`. A local Redis without a password can use `redis://127.0.0.1:6379/0`.
+Set `TOKEN_ENC_KEY` to a Fernet key and `ADMIN_TOKEN` before exposing the hub. A local Redis without a password can use `REDIS_URL=redis://127.0.0.1:6379/0`.
 
-Hub tests:
+`ai-review-agent` starts the API and the review worker together. Stopping the API stops the worker. If the worker exits, the API process exits so the service can restart. `ai-review-worker` remains available when you want a split worker.
+
+Open `/setup` on first boot. `/docs` is disabled unless `HUB_ENABLE_OPENAPI=true`. Session cookies set `Secure` on HTTPS or when `X-Forwarded-Proto` is `https`.
+
+Hub tests on this checkout:
 
 ```bash
 cd ai-review-agent
 .\.venv\Scripts\python.exe -m pytest tests -q --tb=short
+.\.venv\Scripts\ruff.exe check app tests scripts
 ```
 
-`/docs` is disabled unless `HUB_ENABLE_OPENAPI=true`. Session cookies set `Secure` on HTTPS or when `X-Forwarded-Proto` is `https`.
-Compose starts `redis` and one `hub` container. Locally, `ai-review-agent` starts the API and worker together. LLM save fetches the provider model list and rejects unknown models. For Ollama inside Docker, set the API base to `http://host.docker.internal:11434`.
+## Docker
+
+```bash
+cd ai-review-agent
+cp .env.example .env
+docker compose up --build
+```
+
+Compose starts `redis` and one `hub` container. The hub image already contains PR-Agent. Point `DATABASE_URL` at `sqlite:////data/agent.db` so the API and worker share `/data`.
+Compose Redis uses `REDIS_PASSWORD`; set `REDIS_URL=redis://:<password>@redis:6379/0`.
+Set `PUBLIC_BASE_URL` when webhook URLs in the UI must not follow the request Host header.
+For Ollama on the Docker host, set the LLM API base to `http://host.docker.internal:11434`.
+
+## LLM profiles
+
+Open `/ui/llm`, choose a provider, enter the API key and optional base, fetch the live model list, then save.
+
+Supported providers: DeepSeek, OpenAI, OpenAI-compatible, Ollama, OpenRouter, Anthropic.
+
+- Save re-fetches the provider list. Fetch failure or an unknown model is rejected.
+- A blank API key on edit keeps the stored key. Ollama may omit the key.
+- OpenAI-compatible requires a custom API base.
+- Custom bases must be `http` or `https` and must pass the hub URL guard.
+- A saved UI profile wins. Environment keys are fallback only when no profile exists: `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `OPENAI_API_BASE`, `OLLAMA_API_BASE`, `OLLAMA_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`.
+
+Default bases: DeepSeek `https://api.deepseek.com`, OpenAI `https://api.openai.com/v1`, OpenRouter `https://openrouter.ai/api/v1`, Anthropic `https://api.anthropic.com`, Ollama `http://127.0.0.1:11434`.
+
+REST `POST /admin/llm-profiles/{name}` accepts `provider`, `api_key`, `api_base`, and `model`, then applies the same list check.
 
 ## Admin UI
 
-Open `/setup` on first boot and create the operator account. After that, `/setup` redirects to `/login`. The Vietnamese UI covers:
+After setup, `/setup` redirects to `/login`. The Vietnamese UI covers:
 
 - Connections: create, edit, enable or disable (no delete)
 - Webhooks: copy the receive URL and rotate the secret

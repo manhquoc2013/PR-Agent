@@ -1,6 +1,6 @@
 # AI Code Review Agent (Base: `The-PR-Agent/pr-agent`) — Thiết kế & Triển khai đầy đủ
 
-Tài liệu này mô tả kiến trúc, cấu trúc thư mục, quản lý kết nối Webhook, module phân tích ảnh hưởng (Blast Radius), cơ chế trả kết quả PR/MR, tích hợp CI/CD, cấu hình DeepSeek/Ollama và lộ trình vận hành xây dựng trên nền **`The-PR-Agent/pr-agent`**.
+Tài liệu này mô tả kiến trúc đã triển khai trong `ai-review-agent/`: một hub đã chứa PR-Agent, Redis tách riêng, cấu hình model từ UI (chọn provider, tải danh sách model, rồi lưu), quản lý kết nối Webhook, Blast Radius, trả kết quả PR/MR và CI/CD trên nền **`The-PR-Agent/pr-agent`**.
 
 ---
 
@@ -38,7 +38,7 @@ GitLab / GitHub Webhook
         │
         ▼
 [4. PR-Agent Runner (LiteLLM)]
-        ├── Provider: DeepSeek API / Ollama / vLLM
+        ├── Provider: DeepSeek / OpenAI / OpenAI-compatible / Ollama / OpenRouter / Anthropic
         └── Chạy review / describe / improve (có kiểm soát pass)
         │
         ▼
@@ -62,9 +62,11 @@ ai-review-agent/
 │   └── prompts/
 │       └── impact_review_prompt.md
 ├── app/
-│   ├── main.py                  # FastAPI Webhook Hub + Admin API
-│   ├── db.py                    # SQLite/Postgres models (connections, jobs)
-│   ├── security.py              # HMAC/Token verify + AES encrypt API tokens
+│   ├── main.py                  # FastAPI hub: API + supervisor starts worker
+│   ├── supervisor.py            # Start/stop/watch `python -m app.queue_worker`
+│   ├── llm_catalog.py           # Provider allowlist, live model list, prefixed ids
+│   ├── db.py                    # SQLite models (connections, llm_profiles, jobs)
+│   ├── security.py              # HMAC/Token verify + Fernet encrypt secrets
 │   ├── queue_worker.py          # Consumer, cancel superseded jobs, retry
 │   ├── git_sync.py              # Clone/fetch mirror cache + diff extractor
 │   ├── impact_graph.py          # Blast radius (AST/graph + caller pruning)
@@ -93,7 +95,7 @@ ai-review-agent/
 | `base_url` | String | URL GitLab/GitHub (hỗ trợ self-hosted) |
 | `webhook_secret_hash` | String | Xác thực `X-Gitlab-Token` hoặc `X-Hub-Signature-256` |
 | `git_token_enc` | String | Token mã hóa (chỉ quyền đọc diff + ghi comment) |
-| `llm_profile` | String | `deepseek-chat`, `deepseek-reasoner`, `ollama-qwen` |
+| `llm_profile` | String | Tên hồ sơ LLM (`default`, …); hồ sơ lưu `provider` + model đã prefix |
 | `triggers_json` | JSON | `["open", "push", "note_cmd:/ai-review"]` |
 | `max_impact_callers` | Int | Ngưỡng cắt tỉa subgraph (mặc định `15`) |
 | `enabled` | Bool | Bật/tắt theo repo |
@@ -136,20 +138,21 @@ ai-review-agent/
 
 ---
 
-## 6. Cấu hình `pr-agent` với DeepSeek & Model nội bộ
+## 6. Cấu hình model từ UI
 
-### 6.1. `.env.example`
+Operator mở `/ui/llm`, chọn provider (`deepseek`, `openai`, `openai_compat`, `ollama`, `openrouter`, `anthropic`), nhập key/base, bấm tải danh sách model, rồi lưu. Hub gọi lại danh sách lúc lưu; fetch lỗi hoặc model không có trong list thì từ chối. Key để trống khi sửa giữ secret đã lưu. Ollama có thể bỏ key. Hồ sơ UI thắng biến môi trường; env chỉ fallback khi chưa có hồ sơ.
+
+### 6.1. `.env.example` (fallback khi chưa có hồ sơ UI)
 
 ```env
-# LLM - DeepSeek API (OpenAI-compatible / LiteLLM)
-OPENAI_API_KEY=sk-your-deepseek-key
-OPENAI_API_BASE=https://api.deepseek.com
-PR_AGENT_MODEL=deepseek/deepseek-chat
-
-# Hoặc chuyển sang Ollama / vLLM nội bộ (bỏ comment 3 dòng trên nếu dùng)
-# OPENAI_API_BASE=http://ollama.internal:11434/v1
-# OPENAI_API_KEY=ollama
-# PR_AGENT_MODEL=openai/qwen3:32b
+DEEPSEEK_API_KEY=
+OPENAI_API_KEY=
+OPENAI_API_BASE=
+OLLAMA_API_BASE=
+OLLAMA_API_KEY=
+ANTHROPIC_API_KEY=
+OPENROUTER_API_KEY=
+PR_AGENT_MODEL=deepseek/deepseek-v4-pro
 
 # Storage & Queue
 REDIS_URL=redis://redis:6379/0
@@ -214,35 +217,30 @@ num_code_suggestions = 4
 
 ---
 
-## 7. `docker-compose.yml` (Self-host Webhook Hub + Worker)
+## 7. `docker-compose.yml` (một hub + Redis)
+
+Image hub đã chứa PR-Agent. `python -m app.main` chạy uvicorn và worker trong cùng container.
 
 ```yaml
 services:
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
     volumes:
       - redis_data:/data
     restart: unless-stopped
 
-  webhook-api:
-    build: .
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8080
-    env_file: .env
-    volumes:
-      - agent_data:/data
-    ports:
-      - "8080:8080"
-    depends_on:
-      - redis
-    restart: unless-stopped
-
-  review-worker:
-    build: .
-    command: python -m app.queue_worker
+  hub:
+    build:
+      context: ..
+      dockerfile: ai-review-agent/Dockerfile
+    command: python -m app.main
     env_file: .env
     volumes:
       - agent_data:/data
       - repo_cache:/cache/repos
+    ports:
+      - "8080:8080"
     depends_on:
       - redis
     restart: unless-stopped
@@ -253,6 +251,8 @@ volumes:
   repo_cache:
 
 ```
+
+Local: `uv run ai-review-agent` khởi động API và worker cùng lúc. `ai-review-worker` chỉ dùng khi muốn tách worker. Ollama trên máy host Docker: `http://host.docker.internal:11434`.
 
 ---
 

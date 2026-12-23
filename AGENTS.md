@@ -25,6 +25,7 @@ PR-Agent automates AI-assisted reviews for pull requests across multiple git pro
 - `docs/` holds the Docusaurus site (`docs/docusaurus.config.js` and `docs/sidebars.js` plus content under `docs/docs/`); theme overrides live in `docs/src/` and static assets in `docs/static/`.
 - `.github/workflows/` defines CI pipelines for unit tests, coverage, docs deployment, pre-commit, and PR-agent self-review.
 - `docker/` provides build targets for services (`github_app`, `gitlab_webhook`, etc.) and the `test` stage used in CI; the root `Dockerfile.github_action_dockerhub` only wraps the published `github_action` image for `action.yaml`.
+- `ai-review-agent/` is the webhook review hub. It embeds this repository's PR-Agent. Local `ai-review-agent` starts API and worker together. Compose runs `redis` and one `hub` container. Operator docs: `ai-review-agent/README.md` and `docs/docs/installation/review_hub.md`. Hub tests: `cd ai-review-agent` then `.\.venv\Scripts\python.exe -m pytest tests -q --tb=short`.
 
 ## Architecture and Request Flow
 

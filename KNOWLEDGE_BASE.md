@@ -63,16 +63,16 @@
   - *Outputs / Side-effects:* Provider HTTP calls through LiteLLM (`litellm==1.110.1` in `pyproject.toml`).
 - **Notes & Risks:** Design `.env.example` uses `deepseek/deepseek-chat` and `OPENAI_API_BASE=https://api.deepseek.com`. Current PR-Agent docs prefer the `deepseek/` prefix and `[deepseek] key`. Ollama context must be raised (`OLLAMA_CONTEXT_LENGTH`) or review prompts will overflow.
 
-### [KB-006] Sidecar design intent
-- **Reference sources:** `knowledges/design/ai-code-review-agent.md` (copied from `scripts/knowledge-local/design/`)
-- **Tags:** `#sidecar #blast-radius #webhook #advisory`
-- **Core purpose:** Wrap PR-Agent as a worker: webhook hub, queue, deterministic impact graph, sanitizer, PR-Agent runner, upsert publisher.
-- **How it works:** Verify webhook → idempotency key → enqueue → clone/diff → AST/graph depth 1–2 → prune callers at 15 → mask secrets → run `pr-agent review` → upsert summary + high-confidence inline notes. Default advisory mode (`allow_failure: true`).
+### [KB-006] AI Review Agent hub
+- **Reference sources:** `ai-review-agent/README.md`, `docs/docs/installation/review_hub.md`, `ai-review-agent/SPEC.md`, `scripts/knowledge-local/design/ai-code-review-agent.md`
+- **Tags:** `#sidecar #blast-radius #webhook #llm-catalog`
+- **Core purpose:** Wrap PR-Agent in one hub application: webhook API, RQ worker, deterministic impact graph, sanitizer, embedded reviewer, upsert publisher.
+- **How it works:** Verify webhook → idempotency key → enqueue → clone/diff → AST/graph depth 1–2 → prune callers at 15 → mask secrets → run embedded `/review` → upsert summary + inline notes. `ai-review-agent` starts API and worker together. Compose runs `redis` and one `hub` container that already contains PR-Agent.
 - **Key technical components:**
-  - *Inputs / Triggers:* GitLab MR / GitHub PR webhooks, or stateless CI.
-  - *Core Logic / Rules:* Impact context target 1,500–3,000 tokens; `MAX_IMPACT_CALLERS=15`; `IMPACT_MAX_CHARS=9000`. Suggested layout is a separate `ai-review-agent/` tree, not a deep fork of `pr_agent/`.
-  - *Outputs / Side-effects:* One summary comment with blast-radius table; inline comments only for logic/breaking/security/regression.
-- **Notes & Risks:** Treat the design as the target architecture. Where it disagrees with this PR-Agent checkout, KB-002..KB-005 and Gaps win for implementation details.
+  - *Inputs / Triggers:* GitLab MR / GitHub PR webhooks, or the admin UI.
+  - *Core Logic / Rules:* Impact context target 1,500–3,000 tokens; `MAX_IMPACT_CALLERS=15`; `IMPACT_MAX_CHARS=9000`. LLM profiles are chosen in `/ui/llm`: provider, key/base, live model fetch, then save. Save re-fetches the list. UI profile wins; env keys are fallback only when no profile exists.
+  - *Outputs / Side-effects:* One summary comment with blast-radius table and inline findings.
+- **Notes & Risks:** Layout stays in `ai-review-agent/`; do not edit `pr_agent/` for hub behavior. OpenAI-compatible hosts must expose a model list. Docker Ollama uses `http://host.docker.internal:11434`.
 
 ### [KB-007] In-repo review-context graph
 - **Reference sources:** `scripts/review_context/README.md`, `scripts/review_context/requirements.txt`
@@ -215,7 +215,7 @@ Shallow clone SHAs recorded 2026-12-22 after `scripts/fetch-knowledges.ps1`.
 - Design `PR_CONFIG_FILE` and writing `.pr_agent.toml` in the worker cwd were not found as PR-Agent load paths in this checkout.
 - Design keys `inline_code_comments` / `num_code_suggestions` are absent from `pr_agent/settings/configuration.toml`; current review keys are `inline_key_issues`, `min_finding_confidence` (0–10), `num_max_findings`.
 - Design confidence `>= 0.85` does not match PR-Agent's 0–10 finding confidence.
-- Design model ids `deepseek-chat` / `deepseek-reasoner` / `qwen3:32b` were not re-validated against live provider catalogs; this checkout's docs currently show `deepseek-v4-pro` / `deepseek-v4-flash` and `ollama/qwen3.8:27b`.
+- Hub LLM save uses the live provider model list. Design ids such as `deepseek-chat` are accepted only when that provider currently returns them.
 - Design GitLab webhook `202 Accepted` differs from stock PR-Agent GitLab webhook HTTP 200 + background task.
 - redis-py `SET` NX/EX was not confirmed beyond README `set` examples.
 - python-gitlab note edit APIs were not read beyond the package README.

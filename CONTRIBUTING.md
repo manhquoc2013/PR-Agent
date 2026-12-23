@@ -18,6 +18,9 @@ Thank you for your interest in contributing to the PR-Agent project!
    ```
    The end-to-end and health suites require provider tokens or API keys,
    so the unit suite is the default local check.
+   Hub changes under `ai-review-agent/` use that directory's virtualenv:
+   `.\.venv\Scripts\python.exe -m pytest tests -q --tb=short`.
+   Operator docs for the hub are `ai-review-agent/README.md` and `docs/docs/installation/review_hub.md`.
 8. Lint your changed files, then run the pre-commit hooks on them:
    ```bash
    uv run ruff check --fix <changed Python files>

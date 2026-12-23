@@ -15,6 +15,8 @@ PR-Agent/  (this workspace — The-PR-Agent/pr-agent)
 ├── KNOWLEDGE_BASE.md
 ├── AGENTS.md
 ├── pr_agent/                  (upstream reviewer: LiteLLM, diff, providers, webhooks)
+├── ai-review-agent/           (hub: one process, embedded PR-Agent, UI LLM catalog)
+├── docs/docs/installation/review_hub.md
 ├── scripts/review_context/    (in-repo tree-sitter review bundle)
 ├── scripts/fetch-knowledges.ps1
 ├── scripts/knowledges-sources.json
@@ -46,9 +48,12 @@ Do not import or copy code from `knowledges/` into `pr_agent/`. Read it as a ref
 | Code / Topic | File path | One-line summary |
 |---|---|---|
 | INDEX.md | `INDEX.md` | Navigation for sidecar knowledge |
+| ai-review-agent | `ai-review-agent/` | Bundled review hub: one command, one Compose service, UI model catalog |
 | KNOWLEDGE_BASE.md | `KNOWLEDGE_BASE.md` | Detailed modules for chunking |
 | Fetch library | `scripts/fetch-knowledges.ps1` | Clone/update `knowledges/` and restore design |
 | Sources manifest | `scripts/knowledges-sources.json` | 13 GitHub repos + local design asset |
+| Hub README | `ai-review-agent/README.md` | Local/Docker hub run, LLM fetch, env fallback |
+| Hub docs | `docs/docs/installation/review_hub.md` | Operator guide for the bundled review hub |
 | KB-001..KB-009 | `KNOWLEDGE_BASE.md` | Sidecar design + this PR-Agent checkout |
 | KB-101..KB-114 | `knowledges/` | Vendored reference projects and design |
 

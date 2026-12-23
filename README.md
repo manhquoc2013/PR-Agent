@@ -131,6 +131,10 @@ Git provider SDKs are optional extras: install the one for your provider ([list]
 - [BitBucket app installation](https://docs.pr-agent.ai/installation/bitbucket/)
 - [Azure DevOps setup](https://docs.pr-agent.ai/installation/azure/)
 
+#### 4. AI Review Agent hub (this checkout)
+
+`ai-review-agent/` wraps this repository's PR-Agent. One local command or one Compose `hub` container already includes the reviewer; Redis stays a separate service. Configure the model from the admin UI: pick a provider, fetch the live model list, then save. See [`ai-review-agent/README.md`](ai-review-agent/README.md) and [`docs/docs/installation/review_hub.md`](docs/docs/installation/review_hub.md).
+
 ## News and Updates
 
 Full notes for every release are on the [Releases page](https://github.com/the-pr-agent/pr-agent/releases).

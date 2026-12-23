@@ -16,6 +16,8 @@ There are several ways to use PR-Agent:
 
 </div>
 
+This checkout also ships the [AI Review Agent hub](./review_hub.md): one application that already contains PR-Agent, plus Redis. Configure the model from the hub UI by fetching the provider's live model list.
+
 ## GitHub polling HTTP requests
 
 When GitHub polling needs to look back through PR comments, it reuses the polling
